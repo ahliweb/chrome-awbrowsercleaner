@@ -8,6 +8,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 ### Changed
 
+- Bun pinned in `.bun-version` (used by CI and the release workflow) bumped from 1.4.4 to 1.4.5, the latest stable release (2026-11-19).
+
 - `main` now requires one approving review (reviewer: `ahliwebcom`), to meet the OpenSSF Scorecard Code-Review check.
 
 - Earned the OpenSSF Best Practices "passing" badge (project 15987) and added it to the README.
