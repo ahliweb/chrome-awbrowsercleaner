@@ -24,6 +24,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 ### Fixed
 
+- E2E `since` matrix: Chrome ignores localStorage writes that it has not committed to disk yet, so a cleanup with a time range can miss them and re-reading never helps. The test now repeats that cleanup (at most 3 times) and records the count. A new test covers a site tab that stays open (#54).
+
 - Resolved CodeQL alerts: GitHub secrets are passed to `gh` over stdin without a shell (`setup-cws-credentials.js`), the changelog heading check escapes the version fully (`check-version.js`), and the stale legacy `verification_test.html` was removed.
 
 - `setup:cws` menulis `.env` (berisi client secret dan refresh token) dengan izin `0600`; dokumentasi mencatat project Google Cloud khusus `aw-browser-cleaner-cws` dan alasan consent screen harus *In production*.
