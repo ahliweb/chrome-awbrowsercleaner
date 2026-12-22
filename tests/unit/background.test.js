@@ -75,7 +75,8 @@ function createFakeChrome() {
         cookies: [],
         stores: [{ id: '0', tabIds: [1] }],
         activeTab: null,
-        openPopupError: null
+        openPopupError: null,
+        badgeColorDelayMs: 0
     };
     const rec = (name, impl) => (...args) => {
         calls.push([name, ...args]);
@@ -107,6 +108,7 @@ function createFakeChrome() {
             }),
             setBadgeBackgroundColor: rec('action.setBadgeBackgroundColor', async ({ tabId, color }) => {
                 state.badge.set(tabId, { ...(state.badge.get(tabId) || {}), color });
+                await sleep(state.badgeColorDelayMs);
             }),
             openPopup: rec('action.openPopup', async () => {
                 if (state.openPopupError) throw state.openPopupError;
@@ -152,6 +154,7 @@ function createFakeChrome() {
         state.stores = [{ id: '0', tabIds: [1, 5] }];
         state.activeTab = null;
         state.openPopupError = null;
+        state.badgeColorDelayMs = 0;
         for (const area of [chrome.storage.sync, chrome.storage.local, chrome.storage.session]) area.data.clear();
     };
     reset();
@@ -167,6 +170,7 @@ beforeAll(async () => {
     globalThis.chrome = fake.chrome;
     bg = await import('../../background.js');
     bg.badgeSettings.durationMs = 25;
+    bg.badgeSettings.redrawMs = 5;
 });
 
 afterAll(() => {
@@ -181,6 +185,8 @@ beforeEach(() => {
 const names = () => fake.calls.map(c => c[0]);
 const callsOf = name => fake.calls.filter(c => c[0] === name);
 const badge = (tabId = 1) => fake.state.badge.get(tabId);
+/** Chrome removes a tab's badge when the tab navigates. */
+const navigate = () => fake.state.badge.delete(1);
 const syncSet = items => fake.chrome.storage.sync.set(items);
 const localSet = items => fake.chrome.storage.local.set(items);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -335,6 +341,45 @@ describe('runPresetOnTab: normal tabs', () => {
         expect(badge().text).toBe('✓');
         await until(() => badge().text === '');
         expect(callsOf('action.setBadgeText').at(-1)[1]).toEqual({ tabId: 1, text: '' });
+    });
+
+    test('the check mark comes back after the preset reloads the tab, then clears', async () => {
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        navigate();
+        await until(() => badge()?.text === '✓');
+        expect(badge()).toEqual({ text: '✓', color: '#1a7f37' });
+        await until(() => badge().text === '');
+    });
+
+    test('the "!" of a partial result comes back after the preset reloads the tab', async () => {
+        fake.state.granted.clear();
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        expect(callsOf('tabs.reload')).toHaveLength(1);
+        navigate();
+        await until(() => badge()?.text === '!');
+        expect(badge()).toEqual({ text: '!', color: '#b26a00' });
+    });
+
+    test('a badge does not come back after its display time', async () => {
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        await until(() => badge().text === '');
+        navigate();
+        await sleep(4 * bg.badgeSettings.redrawMs);
+        expect(badge()).toBeUndefined();
+    });
+
+    test('a newer badge replaces the one that is still shown', async () => {
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        await bg.runPresetOnTab('does-not-exist', TAB, 'shortcut');
+        await sleep(3 * bg.badgeSettings.redrawMs);
+        expect(badge().text).toBe('!');
+    });
+
+    test('a badge clears even when Chrome is slow to draw it', async () => {
+        fake.state.badgeColorDelayMs = 2 * bg.badgeSettings.durationMs;
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        await sleep(2 * fake.state.badgeColorDelayMs);
+        expect(badge().text).toBe('');
     });
 
     test('an unknown preset shows "!" and calls no data API', async () => {
