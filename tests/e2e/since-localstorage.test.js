@@ -13,13 +13,17 @@
  *
  * Whether the new data is missed is recorded, not asserted, because Chrome may change it. Asserted:
  *   - data older than the range stays when the origin wrote nothing in the range,
- *   - All time also removes data that is not saved yet.
+ *   - All time also removes data that is not saved yet,
+ *   - the popup says so when a time range left Local Storage in place (#87).
  */
 
 import { describe, test, expect, afterAll } from 'bun:test';
-import { launchE2E, guarded, writeArtifact, sleep } from './helpers.js';
+import {
+    launchE2E, guarded, writeArtifact, sleep, openPopupForTab, selectTypes, clickClear, waitForResult, waitForMain
+} from './helpers.js';
 
-const env = await launchE2E();
+// host access: the popup counts the data of the tab through chrome.scripting
+const env = await launchE2E({ hostAccess: true });
 afterAll(async () => { await env?.close(); });
 
 const suite = env ? describe : describe.skip;
@@ -88,5 +92,36 @@ suite('Time range (since) and localStorage that is not saved yet', () => {
 
         await tabA.close();
         await tabB.close();
+    }));
+
+    test('the popup says when a time range left Local Storage in place', guarded(env, 'since-localstorage-popup', async () => {
+        const tab = await openTab(env.origins.A2);
+        await tab.evaluate(() => localStorage.setItem('aw_old', '1'));
+        await sleep(SAVED_AFTER_MS);
+        const options = await env.browser.newPage();
+        await options.goto(`chrome-extension://${env.extensionId}/options.html`, { waitUntil: 'load' });
+        await options.evaluate(() => chrome.storage.session.set({ 'aw.sessionStart': Date.now() }));
+
+        const popup = await openPopupForTab(env.browser, env.extensionId, tab);
+        await selectTypes(popup, ['localStorage']);
+        await popup.select('#afterSelect', 'none');
+        const clean = async (range) => {
+            await popup.select('#rangeSelect', range);
+            await clickClear(popup);
+            const { tone } = await waitForResult(popup);
+            return popup.$eval('#screenResult', (el, bannerTone) => ({
+                tone: bannerTone,
+                after: el.querySelector('tr[data-type="localStorage"] .after').textContent,
+                notice: el.querySelector('#resultLocalStorageNotice')?.textContent ?? null
+            }), tone);
+        };
+
+        expect(await clean('session')).toEqual({ tone: 'success', after: '1', notice: expect.stringContaining('All time') });
+        await popup.click('#resultDoneBtn');
+        await waitForMain(popup);
+        expect(await clean('all')).toEqual({ tone: 'success', after: '0', notice: null });
+
+        await options.evaluate(() => chrome.storage.session.remove('aw.sessionStart'));
+        for (const page of [popup, options, tab]) await page.close();
     }));
 });
