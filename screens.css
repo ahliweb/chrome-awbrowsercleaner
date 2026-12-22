@@ -166,7 +166,9 @@
   gap: 6px;
 }
 
+/* No shrinking: a long result scrolls in .screen-body instead of losing its last rows. */
 .result-table-wrap {
+  flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
