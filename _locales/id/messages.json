@@ -467,6 +467,10 @@
       }
     }
   },
+  "resultLocalStorageUnchanged": {
+    "message": "Local Storage masih berisi data. Data itu mungkin lebih lama dari rentang waktu, atau belum disimpan Chrome ke disk. Tunggu satu menit lalu bersihkan lagi, atau pilih Semua waktu.",
+    "description": "Warning on the result screen when a cleanup with a time range did not reduce Local Storage. The last words match rangeAll."
+  },
   "resultCopySummary": {
     "message": "Salin ringkasan",
     "description": "Button that copies a short text summary of the result."

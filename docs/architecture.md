@@ -155,7 +155,7 @@ Screens are `<section>` elements toggled with the `hidden` attribute; `body[data
 | Main (`#screenMain`) | `#originInput`, `#fillCurrent`, `#normalizedPreview`, `#presetBar [data-preset]` (`aria-pressed`), `#presetStatus`, `.checkbox-grid input[type=checkbox][value=<type>]`, `[data-count-for=<type>]`, `#selectAll`, `#selectedCount`, `#scopeNote[data-scope]`, `#cookieSummary`, `#cookieManageBtn`, `#extraOrigins`, `#addOriginBtn`, `#rangeSelect`, `#afterSelect`, `#clearBtn` (`.shortcut-tag`), `#statusMessage`, `#optionsBtn`, `#testModeTag` |
 | Cookies (`#screenCookies`) | `#cookieBackBtn`, `#cookieModeExact`, `#cookieModeWide`, `#cookieListHostOnly`, `#cookieListPartitioned`, `#cookieListShared` (rows `input[data-cookie-id]`), `#cookiePermissionNotice`, `#cookieGrantBtn`, `#cookieSaveBtn` |
 | Confirm (`#screenConfirm`, `body.is-confirming`) | `#confirmOrigin`, `#confirmTypes`, `#confirmKeep`, `#confirmBtn` (`.btn-danger` for `danger`, `.btn-primary` for `review`), `#cancelBtn`; `Esc` cancels |
-| Result (`#screenResult`) | `#resultBanner`, `#resultTable tr[data-type]` (`.before`, `.after`), `#copySummaryBtn`, `#exportJsonBtn`, `#exportMdBtn`, `#resultDoneBtn` |
+| Result (`#screenResult`) | `#resultBanner`, `#resultLocalStorageNotice` (only when a time range left Local Storage in place), `#resultTable tr[data-type]` (`.before`, `.after`), `#copySummaryBtn`, `#exportJsonBtn`, `#exportMdBtn`, `#resultDoneBtn` |
 | Unsupported (`#screenUnsupported`) | `#unsupportedScheme`, `#manualTargetInput`, `#manualPreview`, `#manualError`, `#continueBtn`, `#recentOrigins` |
 
 ## Entry points

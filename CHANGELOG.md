@@ -24,6 +24,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 ### Fixed
 
+- The popup now shows a notice when a cleanup with a time range leaves Local Storage in place (#87). Chrome skips Local Storage that it has not saved to disk yet and reports no error, so the result used to look like a success. The notice suggests waiting a minute or choosing **All time**.
+
 - E2E `since` matrix: the localStorage case failed now and then (#54). Chrome saves localStorage to disk with a delay of up to about a minute, and a cleanup with a time range only sees saved data. The test now waits until the new data is saved. A second test covers data that is not saved yet, and the QA playbook documents the limit.
 
 - Resolved CodeQL alerts: GitHub secrets are passed to `gh` over stdin without a shell (`setup-cws-credentials.js`), the changelog heading check escapes the version fully (`check-version.js`), and the stale legacy `verification_test.html` was removed.

@@ -316,7 +316,7 @@ describe('renderResult - Local Storage left in place by a time range (#87)', () 
 
     test.each([
         ['the range is All time', { since: 0, after: untouched }],
-        ['Local Storage was reduced', { after: cleared() }],
+        ['Local Storage was reduced', { after: cleared({ localStorage: 3 }) }],
         ['Local Storage was empty', { before: snap({ localStorage: 0 }), after: cleared() }],
         ['Local Storage was not measured', { before: snap({ localStorage: null }), after: cleared({ localStorage: null }) }],
         ['Local Storage was not selected', { dataTypes: ['indexedDB'], after: untouched }],
