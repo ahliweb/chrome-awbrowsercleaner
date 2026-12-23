@@ -33,6 +33,9 @@ export const badgeSettings = {
     colors: Object.freeze({ success: '#1a7f37', problem: '#c62828', partial: '#b26a00' })
 };
 
+/** How often a badge is drawn again while it is shown. */
+const BADGE_REDRAW_MS = 100;
+
 const MENU_PARENT_ID = 'aw-clean-with-preset';
 const MENU_ITEM_PREFIX = 'aw-preset:';
 const MENU_CONTEXTS = Object.freeze(['action', 'page']);
@@ -51,11 +54,12 @@ function chromeApi() {
 // Badge feedback
 // ---------------------------------------------------------------------------
 
-/** Pending badge-clear timers by tab id (best effort; the worker may be suspended). */
+/** Timers of the badge shown on each tab, by tab id (best effort; the worker may be suspended). */
 const badgeTimers = new Map();
 
 /**
- * Shows a badge on a tab for a short time, then clears it.
+ * Shows a badge on a tab for a short time, then clears it. Chrome removes a tab's badge when the
+ * tab navigates, and most presets reload the tab, so the badge is drawn again until its time is up.
  *
  * @param {number|undefined} tabId - Tab id; nothing is shown without one.
  * @param {'success'|'problem'|'partial'} kind - Badge kind.
@@ -63,21 +67,25 @@ const badgeTimers = new Map();
  */
 async function flashBadge(tabId, kind) {
     if (!Number.isInteger(tabId)) return;
-    const api = chromeApi();
+    const { action } = chromeApi();
     const text = kind === 'success' ? badgeSettings.texts.success : badgeSettings.texts.problem;
-    try {
-        await api.action.setBadgeBackgroundColor({ tabId, color: badgeSettings.colors[kind] });
-        await api.action.setBadgeText({ tabId, text });
-    } catch (e) {
-        return; // the tab may be gone
-    }
-    clearTimeout(badgeTimers.get(tabId));
-    badgeTimers.set(tabId, setTimeout(() => {
+    // Both calls are sent at once, so a slow answer cannot put the text back after the clear below.
+    const draw = () => Promise.all([
+        action.setBadgeBackgroundColor({ tabId, color: badgeSettings.colors[kind] }),
+        action.setBadgeText({ tabId, text })
+    ]).catch(() => {}); // the tab may be gone
+
+    const previous = badgeTimers.get(tabId);
+    clearInterval(previous?.redraw);
+    clearTimeout(previous?.clear);
+    const redraw = setInterval(draw, BADGE_REDRAW_MS);
+    const clear = setTimeout(() => {
+        clearInterval(redraw);
         badgeTimers.delete(tabId);
-        Promise.resolve()
-            .then(() => chromeApi().action.setBadgeText({ tabId, text: '' }))
-            .catch(() => {});
-    }, badgeSettings.durationMs));
+        action.setBadgeText({ tabId, text: '' }).catch(() => {});
+    }, badgeSettings.durationMs);
+    badgeTimers.set(tabId, { redraw, clear });
+    await draw();
 }
 
 // ---------------------------------------------------------------------------

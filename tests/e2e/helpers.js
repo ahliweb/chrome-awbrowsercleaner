@@ -161,6 +161,8 @@ export async function startFixtures() {
                 });
             case '/blank':
                 return send(200, 'text/html; charset=utf-8', htmlPage('blank'), { 'Cache-Control': 'no-store' });
+            case '/slow': // answers late, so a reload finishes well after the cleanup
+                return setTimeout(send, 300, 200, 'text/html; charset=utf-8', htmlPage('slow'), { 'Cache-Control': 'no-store' });
             case '/asset.js':
                 return send(200, 'application/javascript', '/* aw asset */', { 'Cache-Control': 'public, max-age=3600' });
             case '/sw.js':

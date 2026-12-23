@@ -34,6 +34,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 - `setup:cws` menulis `.env` (berisi client secret dan refresh token) dengan izin `0600`; dokumentasi mencatat project Google Cloud khusus `aw-browser-cleaner-cws` dan alasan consent screen harus *In production*.
 - Workflow rilis: job upload Chrome Web Store kini gagal (`STRICT_UPLOAD=true`) bila kredensial CWS kosong, alih-alih hijau padahal upload dilewati.
+
+- The ✓ or ! on the toolbar icon after a cleanup from a shortcut or the context menu now stays for its full 2 seconds (#89). Chrome removes it when the tab navigates, and every built-in preset reloads the tab or opens the start page, so the result, including a failed cleanup, was easy to miss.
+
 - E2E matriks `since` tidak lagi menunggu tetap 500 ms; kini membaca ulang hingga 3 detik dan mencatat waktu *settle* serta jumlah pembacaan ulang per tipe data, sehingga penghapusan asinkron Chrome terukur, tidak menjadi flaky (#54).
 
 ## [v1.3.0] - 2026-10-27

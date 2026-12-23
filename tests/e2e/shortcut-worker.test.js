@@ -35,20 +35,35 @@ afterAll(closeOpenPages);
 
 /**
  * Runs a preset in the service worker for the tab whose URL is `url` (or for `tabOverride`, a
- * tab-like object) and reads the badge text of that tab in the same call.
+ * tab-like object) and reads the badge text of that tab in the same call, or once the preset has
+ * reloaded the tab (`afterReload`).
  * @returns {Promise<{result: object, badge: string, badgeColor: any, tab: object|null}>}
  */
-function runInWorker({ presetId, url, tabOverride, source = 'shortcut' }) {
-    return workerEvaluate(env.browser, env.extensionId, async (presetId, url, tabOverride, source) => {
+function runInWorker({ presetId, url, tabOverride, source = 'shortcut', afterReload = false }) {
+    return workerEvaluate(env.browser, env.extensionId, async (presetId, url, tabOverride, source, afterReload) => {
         const tabs = await chrome.tabs.query({});
         const real = url ? tabs.find((t) => t.url === url) : null;
         if (url && !real) throw new Error(`no tab with url ${url}; have ${JSON.stringify(tabs.map((t) => t.url))}`);
         const tab = tabOverride ? { ...tabOverride, id: tabOverride.id ?? real?.id } : real;
-        const result = await globalThis.awCleaner.runPresetOnTab(presetId, tab, source);
         const tabId = tab && tab.id;
-        const badge = Number.isInteger(tabId) ? await chrome.action.getBadgeText({ tabId }) : null;
+        const reloaded = afterReload && new Promise((resolve) => {
+            chrome.tabs.onUpdated.addListener(function listener(id, { status }) {
+                if (id !== tabId || status !== 'complete') return;
+                chrome.tabs.onUpdated.removeListener(listener);
+                resolve();
+            });
+        });
+        const result = await globalThis.awCleaner.runPresetOnTab(presetId, tab, source);
+        await reloaded;
+        const readBadge = () => (Number.isInteger(tabId) ? chrome.action.getBadgeText({ tabId }) : null);
+        let badge = await readBadge();
+        // Chrome removes the badge when the tab navigates; the worker draws it again within 100 ms
+        for (let i = 0; i < 10 && badge === ''; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            badge = await readBadge();
+        }
         return { result, badge, tab: tab ? { id: tab.id, url: tab.url ?? null } : null };
-    }, presetId, url ?? null, tabOverride ?? null, source);
+    }, presetId, url ?? null, tabOverride ?? null, source, afterReload);
 }
 
 async function readAll() {
@@ -144,6 +159,15 @@ suite('Shortcut path in the service worker: only the active tab origin is cleane
         expect(withoutCookieInfo(after.C)).toEqual(withoutCookieInfo(before.C));
         expect(after.A2.cookies).toEqual(after.A.cookies);
         expect(pick(after.A2, NON_COOKIE)).toEqual(pick(before.A2, NON_COOKIE));
+    }));
+
+    test('the badge is still shown after the preset has reloaded the tab', guarded(env, 'shortcut-badge-reload', async () => {
+        const page = await env.browser.newPage();
+        openPages.push(page);
+        await page.goto(`${env.origins.A}/slow`, { waitUntil: 'load' });
+        const { result, badge } = await runInWorker({ presetId: 'logout', url: `${env.origins.A}/slow`, afterReload: true });
+        expect(result.status).toBe('success');
+        expect(badge).toBe('✓');
     }));
 
     test('the badge is temporary: it is cleared again after its display time', guarded(env, 'shortcut-badge-clears', async () => {
