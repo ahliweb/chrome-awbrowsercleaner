@@ -288,3 +288,30 @@ suite('Shortcut path: danger plans are never run by the worker', () => {
         for (const key of ['A', 'B', 'A2', 'C']) expect(withoutCookieInfo(after[key])).toEqual(withoutCookieInfo(before[key]));
     }));
 });
+
+suite('Shortcut path: a pinned tab asks first', () => {
+    /** Pins or unpins the fixture tab on A. */
+    const setPin = (pinned) => workerEvaluate(env.browser, env.extensionId, async (url, pinned) => {
+        const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
+        return (await chrome.tabs.update(tab.id, { pinned })).pinned;
+    }, `${env.origins.A}/blank`, pinned);
+
+    test('deletes nothing with or without cookies in the preset, and cleans again once the tab is unpinned', guarded(env, 'shortcut-pinned', async () => {
+        await setup();
+        const before = await readAll();
+        expect(await setPin(true)).toBe(true);
+
+        for (const presetId of ['logout', 'stale']) {
+            const { result, badge } = await runInWorker({ presetId, url: `${env.origins.A}/blank` });
+            expect(result).toEqual({ ok: false, status: 'confirmation-required', origin: env.origins.A });
+            expect(badge).toBe('!');
+        }
+        const after = await readAll();
+        for (const key of ['A', 'B', 'A2', 'C']) expect(withoutCookieInfo(after[key])).toEqual(withoutCookieInfo(before[key]));
+
+        expect(await setPin(false)).toBe(false);
+        const { result } = await runInWorker({ presetId: 'stale', url: `${env.origins.A}/blank` });
+        expect(result.status).toBe('success');
+        expect((await readState(env.browser, env.origins.A)).cacheStorage).toEqual([]);
+    }));
+});

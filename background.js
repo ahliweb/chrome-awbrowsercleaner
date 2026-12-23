@@ -171,11 +171,11 @@ async function findPreset(settings, presetId) {
 /**
  * Runs a preset on the exact origin of a tab and shows badge feedback.
  *
- * Plans that need confirmation in the popup (domain-wide or shared cookies)
- * are never executed here: the popup is opened instead.
+ * Plans that need confirmation in the popup (domain-wide or shared cookies, or
+ * any plan for a pinned tab) are never executed here: the popup is opened instead.
  *
  * @param {string} presetId - Built-in or custom preset id.
- * @param {{id?: number, url?: string}|null|undefined} tab - Target tab (activeTab granted by the caller).
+ * @param {{id?: number, url?: string, pinned?: boolean}|null|undefined} tab - Target tab (activeTab granted by the caller).
  * @param {'shortcut'|'contextMenu'} [source] - What triggered the run.
  * @returns {Promise<{ok: boolean, status: string, origin?: string, result?: Object, error?: string}>}
  *   status is one of: unsupported, unknown-preset, invalid-plan, confirmation-required,
@@ -206,7 +206,8 @@ export async function runPresetOnTab(presetId, tab, source = 'shortcut') {
         }
         const { plan } = created;
 
-        if (confirmationLevel(plan) === 'danger') {
+        // A pinned tab is usually a session the user wants to keep, so one key press must not end it.
+        if (confirmationLevel(plan) === 'danger' || tab.pinned) {
             await flashBadge(tabId, 'problem');
             // The popup picks this up and opens the confirmation for this preset.
             await settings.setPendingConfirmation({ presetId, origin: ctx.origin });

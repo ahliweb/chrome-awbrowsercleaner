@@ -382,6 +382,63 @@ describe('runPresetOnTab: confirmation is never bypassed', () => {
     });
 });
 
+describe('a pinned tab is not cleaned until the user confirms', () => {
+    const PINNED = { ...TAB, pinned: true };
+
+    /** Nothing was read or deleted, and the popup will find the preset the user asked for. */
+    function expectAsked(presetId) {
+        expect(destructiveCalls()).toEqual([]);
+        expect(callsOf('action.openPopup')).toHaveLength(1);
+        expect(fake.chrome.storage.session.data.get('aw.pendingConfirmation')).toMatchObject({ presetId, origin: ORIGIN });
+        expect(fake.chrome.storage.sync.data.get('aw.lastPreset')).toBeUndefined();
+    }
+
+    // "stale" has no cookies, so on other tabs it runs without any confirmation.
+    for (const presetId of ['logout', 'stale']) {
+        for (const source of ['shortcut', 'contextMenu']) {
+            test(`preset ${presetId}, source ${source}`, async () => {
+                const res = await bg.runPresetOnTab(presetId, PINNED, source);
+                expect(res).toEqual({ ok: false, status: 'confirmation-required', origin: ORIGIN });
+                expect(badge().text).toBe('!');
+                expectAsked(presetId);
+            });
+        }
+    }
+
+    test('the keyboard command asks', async () => {
+        await fake.chrome.commands.onCommand.fire('clean-logout', PINNED);
+        await until(() => callsOf('action.openPopup').length > 0);
+        expectAsked('logout');
+    });
+
+    test('the context menu asks', async () => {
+        await fake.chrome.contextMenus.onClicked.fire({ menuItemId: 'aw-preset:stale' }, PINNED);
+        await until(() => callsOf('action.openPopup').length > 0);
+        expectAsked('stale');
+    });
+
+    test('nothing is deleted when the popup cannot open', async () => {
+        fake.state.openPopupError = new Error('openPopup() is not available');
+        const res = await bg.runPresetOnTab('stale', PINNED, 'shortcut');
+        expect(res.status).toBe('confirmation-required');
+        expectAsked('stale');
+    });
+
+    test('a pinned page that cannot be cleaned is still unsupported and opens nothing', async () => {
+        const res = await bg.runPresetOnTab('logout', { ...PINNED, url: 'chrome://settings' }, 'shortcut');
+        expect(res.status).toBe('unsupported');
+        expect(callsOf('action.openPopup')).toEqual([]);
+        expect(fake.chrome.storage.session.data.get('aw.pendingConfirmation')).toBeUndefined();
+    });
+
+    test('a tab that is not pinned is cleaned right away', async () => {
+        const res = await bg.runPresetOnTab('stale', { ...TAB, pinned: false }, 'shortcut');
+        expect(res.status).toBe('success');
+        expect(callsOf('browsingData.remove')).toHaveLength(1);
+        expect(callsOf('action.openPopup')).toEqual([]);
+    });
+});
+
 describe('commands', () => {
     const fire = (command, tab = TAB) => fake.chrome.commands.onCommand.fire(command, tab);
 
