@@ -53,6 +53,19 @@ export async function getActiveTab(api = globalThis.chrome) {
 }
 
 /**
+ * Pins or unpins a tab. Needs no permission.
+ *
+ * @param {Object} api - Chrome API object.
+ * @param {number} tabId - Tab id.
+ * @param {boolean} pinned - Wanted state.
+ * @returns {Promise<boolean>} The state Chrome reports afterwards.
+ */
+export async function setTabPinned(api, tabId, pinned) {
+    const tab = await api.tabs.update(tabId, { pinned });
+    return tab.pinned;
+}
+
+/**
  * Finds the cookie store (regular, incognito, container) that holds a tab.
  *
  * @param {Object} api - Chrome API object.

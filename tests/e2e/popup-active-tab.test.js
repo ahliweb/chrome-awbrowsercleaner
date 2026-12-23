@@ -8,14 +8,14 @@
  *
  * Covered: counts snapshot, Exact Cookie Mode (host-only removed, shared kept, keep-names, shared
  * opt-in), review vs danger confirmation, sessionStorage of the active tab, the after-action reload,
- * the per-type before/after table, and the shortcut's pending confirmation.
+ * the per-type before/after table, the shortcut's pending confirmation, and pinned tabs.
  */
 
 import { describe, test, expect, afterAll, beforeEach } from 'bun:test';
 import {
     launchE2E, guarded, openPopupForTab, readState, seedOrigin, resetBrowserState, selectTypes, setCookieMode,
     clickClear, clickConfirm, waitForConfirm, waitForResult, waitForMain, getOfferedTypes, getSelectedTypes,
-    getDisabledTypes, SEED, sleep
+    getDisabledTypes, workerEvaluate, SEED, sleep
 } from './helpers.js';
 
 const env = await launchE2E({ hostAccess: true });
@@ -332,6 +332,7 @@ suite('Shortcut: pending confirmation of a domain-wide preset', () => {
         expect(await popup.$eval('#confirmBtn', (el) => el.classList.contains('btn-danger'))).toBe(true);
         expect(await text(popup, '#confirmOrigin')).toBe(env.origins.A);
         expect(await text(popup, '#confirmPreset')).toContain('Wide logout');
+        expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(true);
         // nothing was deleted: the user still has to click the button
         const state = await readState(env.browser, env.origins.A);
         expect(state.cookies).toContain(SEED.cookieHttpOnly);
@@ -350,5 +351,95 @@ suite('Shortcut: pending confirmation of a domain-wide preset', () => {
         const after = await readState(env.browser, env.origins.A);
         expect(after.cookies).toEqual([]);
         expect(Object.keys(after.localStorage)).toEqual([]);
+    }));
+});
+
+/** Reads the pin state of a real fixture tab in the service worker, after setting it when `set` is given. */
+function realPin(tab, set) {
+    return workerEvaluate(env.browser, env.extensionId, async (url, set) => {
+        const { id, pinned } = (await chrome.tabs.query({})).find((t) => t.url === url);
+        return set === null ? pinned : (await chrome.tabs.update(id, { pinned: set })).pinned;
+    }, tab.url(), set ?? null);
+}
+
+suite('Pinned tab: the row in the popup', () => {
+    test('shows the pin state of the active tab, and its button changes the real tab', guarded(env, 'pin-toggle', async () => {
+        const { tab, popup } = await openSeeded();
+        expect(await text(popup, '#pinState')).toBe('This tab is not pinned.');
+        expect(await text(popup, '#pinToggleBtn')).toBe('Pin tab');
+
+        await popup.click('#pinToggleBtn');
+        await popup.waitForSelector('#pinRow[data-pinned="true"]', { timeout: 5000 });
+        expect(await realPin(tab)).toBe(true);
+        expect(await text(popup, '#pinState')).toBe('This tab is pinned. Shortcuts ask first.');
+        expect(await text(popup, '#pinToggleBtn')).toBe('Unpin tab');
+
+        await popup.click('#pinToggleBtn');
+        await popup.waitForSelector('#pinRow[data-pinned="false"]', { timeout: 5000 });
+        expect(await realPin(tab)).toBe(false);
+    }));
+
+    test('when Chrome refuses the change, the popup says so and keeps showing the real state', guarded(env, 'pin-refused', async () => {
+        const { tab, popup: first } = await openSeeded();
+        await first.close();
+        await realPin(tab, true);
+        const popup = await openPopupForTab(env.browser, env.extensionId, tab, {
+            beforeLoad: (page) => page.evaluateOnNewDocument(() => {
+                chrome.tabs.update = async () => { throw new Error('Tabs cannot be edited right now'); };
+            })
+        });
+        openPages.push(popup);
+        await popup.click('#pinToggleBtn');
+        await popup.waitForFunction(() => document.getElementById('statusMessage').textContent.trim() !== '', { timeout: 5000 });
+        expect(await text(popup, '#statusMessage')).toBe('Chrome did not change the pin. Try again.');
+        expect(await popup.$eval('#pinRow', (el) => el.dataset.pinned)).toBe('true');
+    }));
+});
+
+suite('Pinned tab: the popup a shortcut opens', () => {
+    /** Leaves the marker the service worker leaves for a pinned tab, then opens the popup on that tab. */
+    async function openPending(presetId, options = {}) {
+        const { tab, popup: first } = await openSeeded();
+        await first.close();
+        await realPin(tab, true);
+        await workerEvaluate(env.browser, env.extensionId, (presetId, origin) =>
+            chrome.storage.session.set({ 'aw.pendingConfirmation': { presetId, origin, at: Date.now() } }), presetId, env.origins.A);
+        const popup = await openPopupForTab(env.browser, env.extensionId, tab, { screen: 'any', ...options });
+        openPages.push(popup);
+        return { tab, popup };
+    }
+
+    test('asks for a preset without cookies as well, says why, and cleans only after the click', guarded(env, 'pin-pending', async () => {
+        const { tab, popup } = await openPending('stale');
+        await waitForConfirm(popup);
+        expect(await text(popup, '#confirmPinnedNote')).toBe('This tab is pinned, so shortcuts and the context menu ask first.');
+        expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(false);
+        expect(await popup.$eval('#confirmBtn', (el) => el.classList.contains('btn-primary'))).toBe(true);
+        expect((await readState(env.browser, env.origins.A)).cacheStorage).not.toEqual([]);
+
+        await popup.bringToFront();
+        await clickConfirm(popup);
+        await waitForResult(popup);
+        expect((await readState(env.browser, env.origins.A)).cacheStorage).toEqual([]);
+        expect(await realPin(tab)).toBe(true);
+    }));
+
+    test('the note is gone when the user cancels and starts a cleanup in the popup', guarded(env, 'pin-cancel', async () => {
+        const { popup } = await openPending('logout');
+        await waitForConfirm(popup);
+        await popup.bringToFront();
+        await popup.click('#cancelBtn');
+        await waitForMain(popup);
+        await clickClear(popup);
+        await waitForConfirm(popup);
+        expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(true);
+    }));
+
+    test('opens on the cookie access screen when the site has no access yet, and deletes nothing', guarded(env, 'pin-no-access', async () => {
+        const { popup } = await openPending('logout', {
+            beforeLoad: (page) => page.evaluateOnNewDocument(() => { chrome.permissions.contains = async () => false; })
+        });
+        await popup.waitForSelector('#screenCookies:not([hidden]) #cookiePermissionNotice:not([hidden])', { timeout: 10000 });
+        expect((await readState(env.browser, env.origins.A)).cookies).toContain(SEED.cookieHttpOnly);
     }));
 });

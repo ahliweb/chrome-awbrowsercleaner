@@ -683,22 +683,26 @@ export async function continueFromUnsupported(popup, target) {
  * Opens the popup with `tabPage` reported as the active tab (chrome.tabs.query is stubbed in the
  * popup page; everything else is the real extension). Requires `launchE2E({ hostAccess: true })`
  * so that the extension may read the tab URL and script it. `{ screen: 'any' }` does not wait for
- * screen 1.
+ * screen 1; `{ beforeLoad }` gets the popup page before it loads, to stub another Chrome call.
  */
-export async function openPopupForTab(browser, extensionId, tabPage, { screen = 'main' } = {}) {
+export async function openPopupForTab(browser, extensionId, tabPage, { screen = 'main', beforeLoad } = {}) {
     const url = tabPage.url();
     const lookup = await browser.newPage();
-    let tabId;
+    let tab;
     try {
         await lookup.goto(`chrome-extension://${extensionId}/options.html`, { waitUntil: 'load' });
-        tabId = await lookup.evaluate(async (u) => (await chrome.tabs.query({})).find((t) => t.url === u)?.id, url);
+        tab = await lookup.evaluate(async (u) => {
+            const found = (await chrome.tabs.query({})).find((t) => t.url === u);
+            return found && { id: found.id, url: u, active: true, pinned: found.pinned };
+        }, url);
     } finally {
         await lookup.close();
     }
-    if (!Number.isInteger(tabId)) throw new Error(`openPopupForTab: no tab with url ${url} (is this a hostAccess env?)`);
-    const page = await newPopupTab(browser, extensionId, (p) => p.evaluateOnNewDocument((id, u) => {
-        chrome.tabs.query = async () => [{ id, url: u, active: true }];
-    }, tabId, url));
+    if (!Number.isInteger(tab?.id)) throw new Error(`openPopupForTab: no tab with url ${url} (is this a hostAccess env?)`);
+    const page = await newPopupTab(browser, extensionId, async (p) => {
+        await p.evaluateOnNewDocument((active) => { chrome.tabs.query = async () => [active]; }, tab);
+        if (beforeLoad) await beforeLoad(p);
+    });
     if (screen === 'main') {
         await waitForMain(page);
     } else {
