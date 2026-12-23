@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 ## [Unreleased]
 
+### Added
+
+- Pinned tabs: pin or unpin the current tab in the popup. On a pinned tab, shortcuts and the context menu no longer clean right away; the popup opens and asks first (#91).
+
 ### Changed
 
 - Bun pinned in `.bun-version` (used by CI and the release workflow) bumped from 1.4.4 to 1.4.5, the latest stable release (2026-11-19).

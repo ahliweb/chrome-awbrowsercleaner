@@ -38,6 +38,7 @@ AW Browser Cleaner only ever cleans **exact origins** (`scheme://host:port`). It
 - **Evidence report:** Before/after counts after every cleanup. Copy a summary, or export JSON or Markdown (`aw-cleaner-<host>-<YYYYMMDD-HHmmss>.json`). Counts and metadata only: no cookie values or storage contents.
 - **Shortcuts:** `Alt+Shift+K` cleans the current origin with the last preset, `Alt+Shift+L` with **Log out**.
 - **Context menu:** "Clean this origin with preset…" lists every preset.
+- **Pinned tabs:** Pin or unpin the current tab in the popup. On a pinned tab, shortcuts and the context menu ask before they clean.
 - **Several origins and time range:** Add extra exact origins (for example an API) and limit a cleanup to data created since a test session started.
 - **Test Mode:** Off by default. Lets Playwright, Puppeteer or Selenium scripts run a preset on the page's own origin through a message. See [docs/automation.md](docs/automation.md).
 - **Options page:** Presets, per-origin permissions, Test Mode, history (last 20 cleanups, can be turned off and cleared) and shortcuts.
@@ -63,7 +64,7 @@ AW Browser Cleaner only ever cleans **exact origins** (`scheme://host:port`). It
 5. Click **Clear this origin**. Cookie cleanups show a confirmation built from the exact plan: blue for exact cookies, red when cookies of the whole registrable domain would be removed.
 6. The result screen shows before/after counts and lets you copy a summary or export JSON/Markdown evidence.
 
-Keyboard: `Alt+Shift+K` runs the last preset on the active tab, `Alt+Shift+L` runs Log out (change them at `chrome://extensions/shortcuts`). Settings live in the Options page (slider icon in the popup header).
+Keyboard: `Alt+Shift+K` runs the last preset on the active tab, `Alt+Shift+L` runs Log out (change them at `chrome://extensions/shortcuts`). On a pinned tab both open the popup and ask first. Settings live in the Options page (slider icon in the popup header).
 
 ## Development
 

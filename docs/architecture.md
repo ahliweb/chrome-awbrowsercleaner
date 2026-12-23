@@ -92,7 +92,7 @@ which always sets `originTypes: { unprotectedWeb: true }` and never sets `exclud
 | --- | --- | --- |
 | `danger` | cookies selected and (`cookieMode === 'domainWide'` or `includeShared.length > 0`) | Red confirm button; shortcuts and Test Mode never execute such a plan without the popup. |
 | `review` | cookies selected in exact mode | Blue confirm button ("Clear now"). |
-| `none` | no cookies | Executes directly. |
+| `none` | no cookies | Executes directly, except from a shortcut or the context menu on a pinned tab (see [Entry points](#entry-points)). |
 
 `requiresConfirmation(plan)` is `confirmationLevel(plan) !== 'none'`.
 
@@ -152,9 +152,9 @@ Screens are `<section>` elements toggled with the `hidden` attribute; `body[data
 
 | Screen | Hooks |
 | --- | --- |
-| Main (`#screenMain`) | `#originInput`, `#fillCurrent`, `#normalizedPreview`, `#presetBar [data-preset]` (`aria-pressed`), `#presetStatus`, `.checkbox-grid input[type=checkbox][value=<type>]`, `[data-count-for=<type>]`, `#selectAll`, `#selectedCount`, `#scopeNote[data-scope]`, `#cookieSummary`, `#cookieManageBtn`, `#extraOrigins`, `#addOriginBtn`, `#rangeSelect`, `#afterSelect`, `#clearBtn` (`.shortcut-tag`), `#statusMessage`, `#optionsBtn`, `#testModeTag` |
+| Main (`#screenMain`) | `#originInput`, `#fillCurrent`, `#normalizedPreview`, `#presetBar [data-preset]` (`aria-pressed`), `#presetStatus`, `.checkbox-grid input[type=checkbox][value=<type>]`, `[data-count-for=<type>]`, `#selectAll`, `#selectedCount`, `#pinRow[data-pinned]`, `#pinState`, `#pinToggleBtn`, `#scopeNote[data-scope]`, `#cookieSummary`, `#cookieManageBtn`, `#extraOrigins`, `#addOriginBtn`, `#rangeSelect`, `#afterSelect`, `#clearBtn` (`.shortcut-tag`), `#statusMessage`, `#optionsBtn`, `#testModeTag` |
 | Cookies (`#screenCookies`) | `#cookieBackBtn`, `#cookieModeExact`, `#cookieModeWide`, `#cookieListHostOnly`, `#cookieListPartitioned`, `#cookieListShared` (rows `input[data-cookie-id]`), `#cookiePermissionNotice`, `#cookieGrantBtn`, `#cookieSaveBtn` |
-| Confirm (`#screenConfirm`, `body.is-confirming`) | `#confirmOrigin`, `#confirmTypes`, `#confirmKeep`, `#confirmBtn` (`.btn-danger` for `danger`, `.btn-primary` for `review`), `#cancelBtn`; `Esc` cancels |
+| Confirm (`#screenConfirm`, `body.is-confirming`) | `#confirmPinnedNote`, `#confirmOrigin`, `#confirmTypes`, `#confirmKeep`, `#confirmBtn` (`.btn-danger` for `danger`, `.btn-primary` for `review`), `#cancelBtn`; `Esc` cancels |
 | Result (`#screenResult`) | `#resultBanner`, `#resultLocalStorageNotice` (only when a time range left Local Storage in place), `#resultTable tr[data-type]` (`.before`, `.after`), `#copySummaryBtn`, `#exportJsonBtn`, `#exportMdBtn`, `#resultDoneBtn` |
 | Unsupported (`#screenUnsupported`) | `#unsupportedScheme`, `#manualTargetInput`, `#manualPreview`, `#manualError`, `#continueBtn`, `#recentOrigins` |
 
@@ -163,7 +163,7 @@ Screens are `<section>` elements toggled with the `hidden` attribute; `body[data
 | Entry point | Source | Confirmation |
 | --- | --- | --- |
 | Popup | `popup` | Screen 3 for `review` and `danger` plans. |
-| Keyboard command / context menu | `shortcut` / `contextMenu` | `danger` plans are never executed by the worker: it stores a single-use pending confirmation (`aw.pendingConfirmation`, 60 s) and opens the popup, which shows screen 3. |
+| Keyboard command / context menu | `shortcut` / `contextMenu` | `danger` plans, and every plan for a pinned tab (`tab.pinned`), are never executed by the worker: it stores a single-use pending confirmation (`aw.pendingConfirmation`, 60 s) and opens the popup, which shows screen 3 (or screen 2 first, when exact cookies still need access). |
 | Test Mode (`runtime.onMessageExternal`) | `testMode` | Domain-wide cookies rejected; the target is always `sender.origin`. |
 
 ## Storage
