@@ -17,7 +17,7 @@
 
 import { describe, test, expect, afterAll, beforeEach } from 'bun:test';
 import {
-    launchE2E, guarded, workerEvaluate, readState, seedOrigin, resetBrowserState, SEED, sleep
+    launchE2E, guarded, workerEvaluate, readState, seedOrigin, resetBrowserState, waitForConfirm, waitForResult, SEED, sleep
 } from './helpers.js';
 
 const env = await launchE2E({ hostAccess: true });
@@ -295,6 +295,24 @@ suite('Shortcut path: a pinned tab asks first', () => {
         const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
         return (await chrome.tabs.update(tab.id, { pinned })).pinned;
     }, `${env.origins.A}/blank`, pinned);
+
+    test('the popup Chrome opens asks first, and Enter cleans', guarded(env, 'shortcut-pinned-popup', async () => {
+        const tab = await setup();
+        await tab.bringToFront();
+        await setPin(true);
+        const opened = env.browser.waitForTarget((t) => t.url() === `chrome-extension://${env.extensionId}/popup.html`, { timeout: 15000 });
+        await runInWorker({ presetId: 'stale', url: `${env.origins.A}/blank` });
+
+        // This is the real popup on the real pinned tab. Opening another tab would close it.
+        const popup = await (await opened).asPage();
+        await waitForConfirm(popup);
+        expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(false);
+        expect(await popup.$eval('#confirmOrigin', (el) => el.textContent.trim())).toBe(env.origins.A);
+        await popup.keyboard.press('Enter');
+        await waitForResult(popup);
+        await popup.close();
+        expect((await readState(env.browser, env.origins.A)).cacheStorage).toEqual([]);
+    }));
 
     test('deletes nothing with or without cookies in the preset, and cleans again once the tab is unpinned', guarded(env, 'shortcut-pinned', async () => {
         await setup();
