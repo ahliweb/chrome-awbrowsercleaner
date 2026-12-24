@@ -379,7 +379,7 @@ function countRuleFiles(dir: string): number {
 
 interface ScanOutcome {
   findings: Finding[];
-  engineErrors: { type?: string; level?: string; message?: string }[];
+  engineErrors: EngineError[];
   scanned: number;
   ruleFiles: number;
   ms: number;
@@ -421,12 +421,7 @@ async function runEngine(opts: Options, tmp: string, wantSarif: boolean): Promis
   const ms = Date.now() - t0;
   if (r.code !== 0) throw new Error(`OpenGrep exit ${r.code}: ${r.stderr.slice(-2000)}`);
   if (!existsSync(jsonOut)) throw new Error("OpenGrep tidak menulis keluaran JSON");
-  const doc = JSON.parse(readFileSync(jsonOut, "utf8")) as {
-    results?: RawResult[];
-    errors?: { type?: string; level?: string; message?: string }[];
-    paths?: { scanned?: string[] };
-  };
-  if (!Array.isArray(doc.results)) throw new Error("Keluaran JSON OpenGrep tanpa `results`");
+  const output = readEngineOutput(JSON.parse(readFileSync(jsonOut, "utf8")));
 
   const cache = new Map<string, string[]>();
   const readSource = (path: string, start: number, end: number): string => {
@@ -438,18 +433,41 @@ async function runEngine(opts: Options, tmp: string, wantSarif: boolean): Promis
     return lines.slice(start - 1, end).join("\n");
   };
   return {
-    findings: buildFindings(doc.results, readSource),
-    engineErrors: doc.errors ?? [],
-    scanned: doc.paths?.scanned?.length ?? 0,
+    findings: buildFindings(output.results, readSource),
+    engineErrors: output.errors,
+    scanned: output.scanned,
     ruleFiles,
     ms,
     sarifPath: sarifOk ? sarifOut : undefined
   };
 }
 
-/** Galat mesin yang dianggap fatal: aturan rusak. Galat parse berkas sumber hanya dilaporkan. */
-export function fatalEngineErrors(errors: readonly { type?: string; level?: string; message?: string }[]) {
-  return errors.filter((e) => /rule|config|schema|yaml/i.test(e.type ?? "") && !/PartialParsing|Parse ?Error|Lexical/i.test(e.type ?? ""));
+/** One entry of `errors[]` in the JSON output. `type` is a string or an array such as `["PartialParsing", [...]]`. */
+export interface EngineError {
+  type?: unknown;
+  level?: string;
+  message?: string;
+  rule_id?: string;
+  path?: string;
+}
+
+/** Errors that mean a rule or pattern did not load, so it did not scan. A source file that does not parse is only counted. */
+export function fatalEngineErrors(errors: readonly EngineError[]): EngineError[] {
+  return errors.filter((e) => /rule|pattern|schema|config|yaml/i.test(String(Array.isArray(e.type) ? e.type[0] : e.type)));
+}
+
+/**
+ * Checks the JSON output before anything is read from it. Throws (exit code 2) when it cannot show that the scan did
+ * its work: without this, a scan that read no file has no findings and would pass.
+ */
+export function readEngineOutput(doc: unknown): { results: RawResult[]; errors: EngineError[]; scanned: number } {
+  const { results, errors, paths } = (doc ?? {}) as { results?: RawResult[]; errors?: EngineError[]; paths?: { scanned?: string[] } };
+  if (!Array.isArray(results)) throw new Error("The OpenGrep output has no `results`");
+  if (!Array.isArray(paths?.scanned)) throw new Error("The OpenGrep output has no `paths.scanned`, so nothing shows what was scanned");
+  if (paths.scanned.length === 0) throw new Error("OpenGrep scanned 0 files. Check the target directory and the excludes.");
+  const fatal = fatalEngineErrors(errors ?? []);
+  if (fatal.length > 0) throw new Error(`Rules or patterns did not load: ${JSON.stringify(fatal.slice(0, 3))}`);
+  return { results, errors: errors ?? [], scanned: paths.scanned.length };
 }
 
 async function withTmp<T>(fn: (tmp: string) => Promise<T>): Promise<T> {
@@ -488,8 +506,6 @@ async function cmdScan(opts: Options): Promise<number> {
   const keluaran = opts.keluaran;
   return withTmp(async (tmp) => {
     const out = await runEngine(opts, tmp, keluaran !== undefined);
-    const fatal = fatalEngineErrors(out.engineErrors);
-    if (fatal.length > 0) throw new Error(`Galat mesin fatal: ${JSON.stringify(fatal.slice(0, 3))}`);
     const diff = diffBaseline(out.findings, baseline);
     const jumlah = countBySeverity(out.findings);
     const lolos = diff.baru.length === 0;

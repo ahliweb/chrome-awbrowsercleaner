@@ -3,7 +3,7 @@
 #
 # Required check name: "keamanan / sast-rahasia-dependensi" (the job `name:` below).
 # No `paths` filter on purpose: a required check that is never reported blocks merging forever.
-# No SARIF upload to code scanning on purpose; results are in the job log.
+# No SARIF upload to code scanning on purpose; the job log shows the counts and every new ERROR finding.
 name: ci-keamanan
 
 on:
@@ -16,8 +16,10 @@ on:
 # Least privilege: every job opts in to exactly what it needs.
 permissions: {}
 
+# A newer push to a pull request replaces the older run. A push to main always keeps its own run,
+# because a run scans only the commits of its own push.
 concurrency:
-  group: ci-keamanan-${{ github.workflow }}-${{ github.ref }}
+  group: ci-keamanan-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -66,14 +68,17 @@ jobs:
           tar -xzf "$tmp/gitleaks.tgz" -C "$tmp" gitleaks
           # Scan only the commits introduced by this event, never the whole history.
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            range="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+            range=("${PR_BASE_SHA}..${PR_HEAD_SHA}")
           elif [ "$EVENT_NAME" = "push" ] && [ "${PUSH_BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]; then
-            range="${PUSH_BEFORE_SHA}..${PUSH_AFTER_SHA}"
+            range=("${PUSH_BEFORE_SHA}..${PUSH_AFTER_SHA}")
           else
-            range="-1 ${PUSH_AFTER_SHA}" # manual run or new branch: newest commit only
+            # Manual run or new branch: newest commit only. It is usually a merge, which has no diff without -m.
+            range=(-m -1 "${PUSH_AFTER_SHA}")
           fi
+          # gitleaks reports "no leaks found" when git cannot read the range, so check that first.
+          git rev-list --quiet "${range[@]}"
           # --redact: secret values never reach the log. The repo has no gitleaks config of its own.
-          "$tmp/gitleaks" git --no-banner --redact --verbose --log-opts="$range" .
+          "$tmp/gitleaks" git --no-banner --redact --verbose --log-opts="${range[*]}" .
 
       - name: bun audit
         run: bun audit --audit-level=high
@@ -85,5 +90,8 @@ jobs:
           path: ~/.cache/opengrep/${{ env.OPENGREP_VERSION }}
           key: opengrep-${{ env.OPENGREP_VERSION }}-${{ env.OPENGREP_SHA256_X86 }}
 
+      - name: Test the scan script
+        run: bun test tools/ci/sast
+
       - name: SAST OpenGrep (gate on new ERROR findings outside the baseline)
-        run: bun tools/ci/sast/opengrep-scan.ts --keluaran "$RUNNER_TEMP/sast"
+        run: bun tools/ci/sast/opengrep-scan.ts

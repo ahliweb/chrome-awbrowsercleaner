@@ -11,8 +11,10 @@ import {
   normalizeRuleId,
   parseArgs,
   parseBaseline,
+  readEngineOutput,
   tidyBaseline,
   type Baseline,
+  type EngineError,
   type RawResult,
   isRuleFile,
   RULES_DIRS
@@ -166,6 +168,53 @@ describe("galat mesin", () => {
   test("hanya galat aturan yang fatal", () => {
     expect(fatalEngineErrors([{ type: "PartialParsing" }, { type: "Lexical error" }])).toHaveLength(0);
     expect(fatalEngineErrors([{ type: "InvalidRuleSchemaError" }])).toHaveLength(1);
+  });
+
+  test("a rule or pattern that did not load is fatal, in every shape OpenGrep v2.1.0 reports it", () => {
+    const shapes: EngineError[] = [
+      { type: "Rule parse error", level: "error", rule_id: "r.x", message: "Invalid pattern for JavaScript" },
+      { type: "Pattern parse error", level: "error", message: "x" },
+      { type: "InvalidRuleSchemaError", level: "error", rule_id: "r.y", path: "rules/bad.yaml" },
+      { type: "Invalid YAML", level: "error", path: "rules/bad.yaml" },
+      { type: ["PatternParseError", ["javascript"]], level: "error" }
+    ];
+    for (const error of shapes) expect(fatalEngineErrors([error])).toHaveLength(1);
+  });
+
+  test("a source file that does not parse is not fatal", () => {
+    const errors: EngineError[] = [
+      { type: "Syntax error", level: "warn", path: "src/a.ts", message: "x" },
+      { type: "Lexical error", level: "warn", path: "src/a.js" },
+      { type: ["PartialParsing", [{ path: "src/a.ts" }]], level: "warn", path: "src/a.ts" }
+    ];
+    expect(fatalEngineErrors(errors)).toHaveLength(0);
+  });
+});
+
+describe("engine output", () => {
+  const output = { results: [], errors: [], paths: { scanned: ["popup.js", "background.js"] } };
+
+  test("reports how many files were scanned", () => {
+    expect(readEngineOutput(output)).toEqual({ results: [], errors: [], scanned: 2 });
+  });
+
+  test("a scan that read no file fails", () => {
+    expect(() => readEngineOutput({ ...output, paths: { scanned: [] } })).toThrow("scanned 0 files");
+  });
+
+  test("a missing list of scanned files fails", () => {
+    for (const paths of [undefined, null, {}, { scanned: null }, { scanned: 164 }]) {
+      expect(() => readEngineOutput({ ...output, paths })).toThrow("paths.scanned");
+    }
+  });
+
+  test("missing results fail", () => {
+    for (const doc of [null, {}, { ...output, results: undefined }]) expect(() => readEngineOutput(doc)).toThrow("results");
+  });
+
+  test("a rule that did not load fails", () => {
+    const errors = [{ type: "Rule parse error", level: "error", rule_id: "r.x" }];
+    expect(() => readEngineOutput({ ...output, errors })).toThrow("Rule parse error");
   });
 });
 
