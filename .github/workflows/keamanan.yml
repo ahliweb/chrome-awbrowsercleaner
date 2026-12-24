@@ -67,16 +67,17 @@ jobs:
           echo "${GITLEAKS_SHA256}  $tmp/gitleaks.tgz" | sha256sum -c -
           tar -xzf "$tmp/gitleaks.tgz" -C "$tmp" gitleaks
           # Scan only the commits introduced by this event, never the whole history.
+          # git log shows nothing for a merge commit by default. --remerge-diff shows what the merge commit itself changed;
+          # -m shows everything it brought in, for the newest commit on main, which is usually a merge.
           if [ "$EVENT_NAME" = "pull_request" ]; then
-            range=("${PR_BASE_SHA}..${PR_HEAD_SHA}")
+            range=(--remerge-diff "${PR_BASE_SHA}..${PR_HEAD_SHA}")
           elif [ "$EVENT_NAME" = "push" ] && [ "${PUSH_BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]; then
-            range=("${PUSH_BEFORE_SHA}..${PUSH_AFTER_SHA}")
+            range=(--remerge-diff "${PUSH_BEFORE_SHA}..${PUSH_AFTER_SHA}")
           else
-            # Manual run or new branch: newest commit only. It is usually a merge, which has no diff without -m.
-            range=(-m -1 "${PUSH_AFTER_SHA}")
+            range=(-m -1 "${PUSH_AFTER_SHA}") # manual run or new branch: newest commit only
           fi
-          # gitleaks reports "no leaks found" when git cannot read the range, so check that first.
-          git rev-list --quiet "${range[@]}"
+          # gitleaks reports "no leaks found" and exits 0 when git log fails, so run it once here, where a failure counts.
+          git log -s "${range[@]}" > /dev/null
           # --redact: secret values never reach the log. The repo has no gitleaks config of its own.
           "$tmp/gitleaks" git --no-banner --redact --verbose --log-opts="${range[*]}" .
 
