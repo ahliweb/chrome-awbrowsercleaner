@@ -33,7 +33,9 @@ Cookie adalah satu-satunya tempat browser tidak mengikuti origin. Cookie dibatas
 - Saat pertama kali membersihkan cookie untuk sebuah origin dalam Mode Cookie Presisi, Chrome meminta Anda memberi akses ke satu origin itu ("Izinkan akses membaca cookie"). Anda bisa mencabutnya di **Options → Izin per origin**. Tanpa izin itu langkah cookie gagal dengan `COOKIE_PERMISSION_MISSING`; tidak ada fallback ke domain-wide.
 - Nilai cookie tidak pernah ditampilkan oleh ekstensi. Jika skenario perlu membandingkan session identifier, pakai DevTools browser (Application → Cookies) dan catat hanya apakah nilainya berubah, bukan nilainya.
 - Preset bawaan: **Keluar akun** (cookie + Session Storage, lalu muat ulang), **Mulai dari awal** (cookie, Session Storage, Local Storage, IndexedDB, File Systems, Cache Storage, Service Workers, lalu membuka halaman awal; cache HTTP dipertahankan), **Atasi berkas usang** (cache HTTP, Cache Storage, Service Workers, lalu muat ulang tanpa cache; login tetap) dan **Semuanya** (semua jenis yang didukung, hanya untuk origin ini, lalu muat ulang tanpa cache).
-- Pintasan: `Alt+Shift+K` menjalankan preset terakhir dan `Alt+Shift+L` menjalankan **Keluar akun** pada tab saat ini (ubah di `chrome://extensions/shortcuts`). Menu konteks "Bersihkan origin ini dengan preset…" menampilkan semua preset. Rencana yang akan menghapus cookie domain-wide tidak pernah dijalankan dari pintasan atau menu; popup dibuka untuk konfirmasi.
+- Pintasan: `Alt+Shift+K` menjalankan preset terakhir dan `Alt+Shift+L` menjalankan **Keluar akun** pada tab saat ini (ubah di `chrome://extensions/shortcuts`). Menu konteks "Bersihkan origin ini dengan preset…" menampilkan semua preset. Rencana yang akan menghapus cookie domain-wide tidak pernah dijalankan dari pintasan atau menu; popup dibuka untuk konfirmasi. Setelah pembersihan, ikon toolbar menampilkan ✓ (bersih) atau ! (gagal, atau hanya sebagian) selama 2 detik, juga saat tab dimuat ulang.
+- Tab yang di-pin: pintasan dan menu konteks membuka popup dan minta konfirmasi dulu, untuk semua preset. Pin atau lepas pin tab lewat popup, di bawah target. Pin hanya melindungi tab yang sedang dibuka: membersihkan situs yang sama dari tab lain yang tidak di-pin tetap menghapus data yang dipakai kedua tab.
+- Bila konfirmasi dibuka lewat pintasan atau menu konteks, tombol **Batal** terpilih lebih dulu. Spasi atau Enter yang sebenarnya diketik untuk halaman hanya menutup popup dan tidak menghapus apa pun. Untuk membersihkan, klik tombol konfirmasi, atau tekan Tab lalu Enter.
 
 ## Laporan bukti
 
@@ -80,7 +82,7 @@ Buat di **Options → Preset → Preset baru** (id menjadi `client-state-only`),
 }
 ```
 
-Preset ini muncul di "Preset lainnya…" pada popup dan di menu konteks. Karena tidak berisi cookie, preset berjalan tanpa konfirmasi, termasuk dari `Alt+Shift+K`.
+Preset ini muncul di "Preset lainnya…" pada popup dan di menu konteks. Karena tidak berisi cookie, preset berjalan tanpa konfirmasi, termasuk dari `Alt+Shift+K`, kecuali tab-nya di-pin.
 
 ## Skenario 1: Logout dan session fixation
 
@@ -195,11 +197,11 @@ Issue #37.
   3. Di popup, atur **Rentang waktu** ke "Sejak sesi uji dimulai" (opsi menampilkan waktu mulai) lalu jalankan pembersihan.
   4. Di Options, pilih **Akhiri sesi**.
 - **Hasil yang diharapkan.** Data yang dibuat sejak awal sesi dihapus; data lama pada origin yang sama dipertahankan selama Chrome mendukung rentang waktu. Tidak semua jenis penyimpanan mengikuti rentang waktu secara tepat: popup menyatakannya, dan sebagian jenis dihapus seluruhnya. Cookie presisi tidak bisa dibatasi waktu; popup menjelaskannya dan meminta Anda memilih Semua waktu atau mode domain-wide.
-- **Perilaku Chrome yang terverifikasi.** `tests/e2e/since-matrix.test.js` membuat data lama, menunggu 3 detik, membuat data baru, lalu membersihkan origin A dengan `since` di antara keduanya (Chrome/141.0.7390.37, `chrome.browsingData.remove` dengan `origins` dan `since`; keluaran di `test-artifacts/since-matrix.md`). Jalankan ulang pada versi Chrome yang Anda uji; jangan berasumsi tabel ini tetap sama. Kolom *Settle* menunjukkan berapa lama setelah pembersihan selesai data baru benar-benar hilang, dan berapa kali pembacaan ulang diperlukan. Pembacaan ulang di atas 0 berarti Chrome menyelesaikan penghapusan secara asinkron (pernah terlihat untuk localStorage di Chrome beta, #54), jadi tunggu sebentar sebelum memeriksa kondisi sesudah secara manual.
+- **Perilaku Chrome yang terverifikasi.** `tests/e2e/since-matrix.test.js` membuat data lama, menunggu 3 detik, membuat data baru, lalu membersihkan origin A dengan `since` di antara keduanya. Untuk Local Storage, uji itu menunggu dulu sampai Chrome menyimpan data barunya (Chrome 159.0.8154.112 dan 161.0.8219.4 beta, `chrome.browsingData.remove` dengan `origins` dan `since`; keluaran di `test-artifacts/since-matrix.md`). Jalankan ulang pada versi Chrome yang Anda uji; jangan berasumsi tabel ini tetap sama. Kolom *Settle* menunjukkan berapa lama setelah pembersihan selesai data baru benar-benar hilang, dan berapa kali pembacaan ulang diperlukan. Pembacaan ulang di atas 0 berarti Chrome menyelesaikan penghapusan secara asinkron, jadi tunggu sebentar sebelum memeriksa kondisi sesudah secara manual.
 
   | Jenis data | Data lama (sebelum waktu mulai) | Data baru (setelah waktu mulai) |
   | --- | --- | --- |
-  | Local Storage | dihapus (rentang waktu diabaikan) | dihapus |
+  | Local Storage | dihapus bila situs juga menulis data baru, selain itu dipertahankan | dihapus setelah Chrome menyimpannya (lihat batas di bawah) |
   | IndexedDB | dihapus (rentang waktu diabaikan) | dihapus |
   | Sistem berkas (OPFS) | dihapus (rentang waktu diabaikan) | dihapus |
   | Cache Storage | dihapus (rentang waktu diabaikan) | dihapus |
@@ -207,7 +209,8 @@ Issue #37.
   | Cache HTTP | dipertahankan | dihapus |
   | Cookie (hanya domain-wide) | dipertahankan | dihapus |
 
-  Jadi dengan rentang waktu, hanya cache HTTP dan cookie domain-wide yang mempertahankan data lama pada versi Chrome ini. Untuk jenis lain, pembersihan menghapus semua data origin, sebab itu popup memperingatkan bahwa sebagian jenis dihapus seluruhnya. Dalam semua kasus data baru dihapus dan origin lain (termasuk canary) tidak tersentuh.
+  Jadi dengan rentang waktu, hanya cache HTTP dan cookie domain-wide yang mempertahankan data lama pada versi Chrome ini. Untuk jenis lain, pembersihan menghapus semua data origin, sebab itu popup memperingatkan bahwa sebagian jenis dihapus seluruhnya. Data baru juga dihapus, kecuali pada batas Local Storage di bawah. Origin lain (termasuk canary) tidak tersentuh dalam semua kasus.
+- **Batas yang diketahui: Local Storage dari satu menit terakhir.** Chrome menyimpan Local Storage ke disk 5 detik sampai sekitar satu menit setelah ditulis, dan rentang waktu hanya melihat data yang sudah tersimpan. Bila Anda membersihkan sebelum itu, Local Storage situs bisa tertinggal. Hasilnya lalu menampilkan peringatan: tunggu satu menit lalu bersihkan lagi, atau pilih **Semua waktu**. Popup hanya menghitung data origin di tab aktif, jadi tidak ada peringatan untuk target yang diketik atau origin tambahan. Menutup atau memuat ulang tab tidak membantu. Di browser tanpa aktivitas lain (Chrome 159.0.8154.112 dan 161.0.8219.4 beta), pembersihan 0 sampai 30 detik setelah penulisan melewatkannya, dan pembersihan setelah 62 detik menghapusnya. `tests/e2e/since-localstorage.test.js` mengulang kasus tanpa jeda (#54).
 - **Bukti.** Kolom "Since" pada laporan berisi awal rentang (Markdown) dan `since` (JSON). Lampirkan dan sebutkan jenis mana yang terdampak.
 - **Layar desain.** [Rentang waktu pada popup](../design/exports/png/PopupRange.png), [Options](../design/exports/png/Options.png), [Hasil](../design/exports/png/PopupResult.png).
 

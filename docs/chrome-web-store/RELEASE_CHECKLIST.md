@@ -2,7 +2,7 @@
 
 Target item: AW Browser Cleaner  
 Extension ID: `njflkejajbifofomeebakgebgcincepf`  
-Current published version: `1.2.0`
+Current published version: `1.3.0`
 
 > This checklist is a reusable template. Copy it into a new issue or PR description
 > for each release, then check off items as they are completed.

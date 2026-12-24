@@ -3,7 +3,7 @@
  */
 
 import { describe, test, expect } from 'bun:test';
-import { isScriptableUrl, getActiveTab, getCookieStoreId, tabContext } from '../../chrome-helpers.js';
+import { isScriptableUrl, getActiveTab, getCookieStoreId, setTabPinned, tabContext } from '../../chrome-helpers.js';
 
 /** Minimal fake chrome API with call recording. */
 function fakeApi({ tabs = [], stores = [], storesError = null } = {}) {
@@ -119,6 +119,26 @@ describe('tabContext', () => {
             expect(await tabContext(api, tab)).toBeNull();
             expect(calls).toEqual([]);
         }
+    });
+});
+
+describe('setTabPinned', () => {
+    /** Fake chrome.tabs.update that records its arguments and answers with `answer(id, properties)`. */
+    function fakeUpdate(answer) {
+        const calls = [];
+        return { calls, api: { tabs: { update: async (...args) => { calls.push(args); return answer(...args); } } } };
+    }
+
+    test('changes only the pin of the given tab', async () => {
+        const { api, calls } = fakeUpdate((id, properties) => ({ id, ...properties }));
+        expect(await setTabPinned(api, 7, true)).toBe(true);
+        expect(await setTabPinned(api, 7, false)).toBe(false);
+        expect(calls).toEqual([[7, { pinned: true }], [7, { pinned: false }]]);
+    });
+
+    test('returns the state Chrome reports, not the state that was asked for', async () => {
+        const { api } = fakeUpdate(id => ({ id, pinned: false }));
+        expect(await setTabPinned(api, 7, true)).toBe(false);
     });
 });
 

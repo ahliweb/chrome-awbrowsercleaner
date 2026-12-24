@@ -29,6 +29,7 @@ AW Browser Cleaner is a Chrome extension that lets users selectively clear site 
 To perform its function, AW Browser Cleaner may process locally on your device:
 
 - the URL/origin of the active tab,
+- whether the active tab is pinned (shortcuts ask before they clean a pinned tab),
 - a target website/origin you manually enter,
 - the site-data categories you select for removal,
 - counts of what a website stores (for the before/after report).

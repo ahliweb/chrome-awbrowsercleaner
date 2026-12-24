@@ -92,6 +92,8 @@ Shortcuts, the context menu, Test Mode and presets each add a way to start a cle
 - A **single gate**: every entry point builds a plan and calls `executePlan`, which runs the Scope Guard (`validatePlan`) before any Chrome API call.
 - An **ESLint rule** (`no-restricted-syntax`) forbids `chrome.browsingData.*` and `chrome.cookies.remove` outside `cleanup-core.js`.
 - **Confirmation for danger plans**: a plan with domain-wide or shared cookies is never run by a shortcut, menu click or Test Mode. The service worker stores a **pending confirmation** (60 seconds, session storage, bound to the origin) and opens the popup, which shows the red confirmation.
+- **Confirmation for pinned tabs**: a shortcut or menu click on a pinned tab runs no plan at all. It takes the same path through the popup, so one wrong key press does not end a session the user keeps open. The pin protects that tab only: a cleanup of the same origin from another tab that is not pinned still clears the data both tabs share.
+- **Safe start of that confirmation**: the popup takes the keyboard while the user may still be typing in the page. Focus therefore starts on Cancel, and Cancel or `Esc` closes the popup, so a stray space or Enter cannot confirm a cleanup.
 - Presets only pre-select data types, cookie mode and the after-action. Origins are always explicit and exact; a preset's `boundOrigin` never redirects a cleanup; unknown properties and any property name containing `exclude` are rejected on save and import.
 
 ### T9 — Global deletion by empty or invalid filter

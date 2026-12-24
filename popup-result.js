@@ -211,6 +211,20 @@ function selectedTypes(report) {
 }
 
 /**
+ * True when a cleanup with a time range did not reduce Local Storage. Chrome checks when it last
+ * saved the data to disk, so it skips data that is not saved yet and reports no error (#87).
+ *
+ * @param {Object} report
+ * @returns {boolean}
+ */
+function timeRangeKeptLocalStorage(report) {
+    if (!(report.since > 0) || !selectedTypes(report)?.has('localStorage')) return false;
+    return (report.perOrigin || []).some(({ rows = [], errors = [] }) =>
+        rows.some(r => r.type === 'localStorage' && r.status === 'unchanged' && r.after > 0) &&
+        !errors.some(e => e.type === 'localStorage'));
+}
+
+/**
  * @param {Document} doc
  * @param {Object} entry - report.perOrigin[i]
  * @param {Object} ctx
@@ -345,6 +359,13 @@ export function renderResult(container, {
     }, [toneIcon(doc, tone), bannerText]);
 
     const body = h(doc, 'div', { class: 'screen-body result-body' }, [banner]);
+    if (timeRangeKeptLocalStorage(report)) {
+        body.append(h(doc, 'p', {
+            class: 'notice notice-warn',
+            text: t('resultLocalStorageUnchanged'),
+            attrs: { id: 'resultLocalStorageNotice', role: 'alert' }
+        }));
+    }
 
     // Tables
     const labels = Object.fromEntries(DATA_TYPES.map(def => [def.key, def.labelKey]));

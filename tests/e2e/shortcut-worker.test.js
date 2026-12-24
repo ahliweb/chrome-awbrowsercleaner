@@ -17,7 +17,7 @@
 
 import { describe, test, expect, afterAll, beforeEach } from 'bun:test';
 import {
-    launchE2E, guarded, workerEvaluate, readState, seedOrigin, resetBrowserState, SEED, sleep
+    launchE2E, guarded, workerEvaluate, readState, seedOrigin, resetBrowserState, waitForConfirm, waitForResult, SEED, sleep
 } from './helpers.js';
 
 const env = await launchE2E({ hostAccess: true });
@@ -35,20 +35,35 @@ afterAll(closeOpenPages);
 
 /**
  * Runs a preset in the service worker for the tab whose URL is `url` (or for `tabOverride`, a
- * tab-like object) and reads the badge text of that tab in the same call.
+ * tab-like object) and reads the badge text of that tab in the same call, or once the preset has
+ * reloaded the tab (`afterReload`).
  * @returns {Promise<{result: object, badge: string, badgeColor: any, tab: object|null}>}
  */
-function runInWorker({ presetId, url, tabOverride, source = 'shortcut' }) {
-    return workerEvaluate(env.browser, env.extensionId, async (presetId, url, tabOverride, source) => {
+function runInWorker({ presetId, url, tabOverride, source = 'shortcut', afterReload = false }) {
+    return workerEvaluate(env.browser, env.extensionId, async (presetId, url, tabOverride, source, afterReload) => {
         const tabs = await chrome.tabs.query({});
         const real = url ? tabs.find((t) => t.url === url) : null;
         if (url && !real) throw new Error(`no tab with url ${url}; have ${JSON.stringify(tabs.map((t) => t.url))}`);
         const tab = tabOverride ? { ...tabOverride, id: tabOverride.id ?? real?.id } : real;
-        const result = await globalThis.awCleaner.runPresetOnTab(presetId, tab, source);
         const tabId = tab && tab.id;
-        const badge = Number.isInteger(tabId) ? await chrome.action.getBadgeText({ tabId }) : null;
+        const reloaded = afterReload && new Promise((resolve) => {
+            chrome.tabs.onUpdated.addListener(function listener(id, { status }) {
+                if (id !== tabId || status !== 'complete') return;
+                chrome.tabs.onUpdated.removeListener(listener);
+                resolve();
+            });
+        });
+        const result = await globalThis.awCleaner.runPresetOnTab(presetId, tab, source);
+        await reloaded;
+        const readBadge = () => (Number.isInteger(tabId) ? chrome.action.getBadgeText({ tabId }) : null);
+        let badge = await readBadge();
+        // Chrome removes the badge when the tab navigates; the worker draws it again within 100 ms
+        for (let i = 0; i < 10 && badge === ''; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            badge = await readBadge();
+        }
         return { result, badge, tab: tab ? { id: tab.id, url: tab.url ?? null } : null };
-    }, presetId, url ?? null, tabOverride ?? null, source);
+    }, presetId, url ?? null, tabOverride ?? null, source, afterReload);
 }
 
 async function readAll() {
@@ -144,6 +159,15 @@ suite('Shortcut path in the service worker: only the active tab origin is cleane
         expect(withoutCookieInfo(after.C)).toEqual(withoutCookieInfo(before.C));
         expect(after.A2.cookies).toEqual(after.A.cookies);
         expect(pick(after.A2, NON_COOKIE)).toEqual(pick(before.A2, NON_COOKIE));
+    }));
+
+    test('the badge is still shown after the preset has reloaded the tab', guarded(env, 'shortcut-badge-reload', async () => {
+        const page = await env.browser.newPage();
+        openPages.push(page);
+        await page.goto(`${env.origins.A}/slow`, { waitUntil: 'load' });
+        const { result, badge } = await runInWorker({ presetId: 'logout', url: `${env.origins.A}/slow`, afterReload: true });
+        expect(result.status).toBe('success');
+        expect(badge).toBe('✓');
     }));
 
     test('the badge is temporary: it is cleared again after its display time', guarded(env, 'shortcut-badge-clears', async () => {
@@ -262,5 +286,74 @@ suite('Shortcut path: danger plans are never run by the worker', () => {
         expect(badge).toBe('!');
         const after = await readAll();
         for (const key of ['A', 'B', 'A2', 'C']) expect(withoutCookieInfo(after[key])).toEqual(withoutCookieInfo(before[key]));
+    }));
+});
+
+suite('Shortcut path: a pinned tab asks first', () => {
+    /** Pins or unpins the fixture tab on A. */
+    const setPin = (pinned) => workerEvaluate(env.browser, env.extensionId, async (url, pinned) => {
+        const tab = (await chrome.tabs.query({})).find((t) => t.url === url);
+        return (await chrome.tabs.update(tab.id, { pinned })).pinned;
+    }, `${env.origins.A}/blank`, pinned);
+
+    /** Lets the worker open the real popup on the real pinned tab. Opening another tab would close it. */
+    const openRealPopup = async () => {
+        const tab = await setup();
+        await tab.bringToFront();
+        await setPin(true);
+        const opened = env.browser.waitForTarget((t) => t.url() === `chrome-extension://${env.extensionId}/popup.html`, { timeout: 15000 });
+        await runInWorker({ presetId: 'stale', url: `${env.origins.A}/blank` });
+        const popup = await (await opened).asPage();
+        const closed = new Promise((resolve) => popup.once('close', () => resolve(true)));
+        await waitForConfirm(popup);
+        return { popup, closed };
+    };
+    const cacheOfA = async () => (await readState(env.browser, env.origins.A)).cacheStorage;
+
+    test('the popup Chrome opens asks first, and cleans once the user moves to the confirm button', guarded(env, 'shortcut-pinned-popup', async () => {
+        const { popup } = await openRealPopup();
+        expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(false);
+        expect(await popup.$eval('#confirmOrigin', (el) => el.textContent.trim())).toBe(env.origins.A);
+        await popup.keyboard.press('Tab');
+        await popup.keyboard.press('Enter');
+        await waitForResult(popup);
+        await popup.close();
+        expect(await cacheOfA()).toEqual([]);
+    }));
+
+    test('typing that was meant for the page closes the popup and deletes nothing', guarded(env, 'shortcut-pinned-typing', async () => {
+        const { popup, closed } = await openRealPopup();
+        // The popup takes the keyboard focus while the user is still typing. It may be gone after any of these keys.
+        for (const key of ['e', 'Space', 'o', 'Space', 'Enter']) await popup.keyboard.press(key).catch(() => {});
+        const closedItself = await Promise.race([closed, sleep(5000).then(() => false)]);
+        expect(await cacheOfA()).toEqual([SEED.cacheStorage]);
+        expect(closedItself).toBe(true);
+    }));
+
+    test('Escape closes the popup and deletes nothing', guarded(env, 'shortcut-pinned-escape', async () => {
+        const { popup, closed } = await openRealPopup();
+        await popup.keyboard.press('Escape').catch(() => {});
+        const closedItself = await Promise.race([closed, sleep(5000).then(() => false)]);
+        expect(await cacheOfA()).toEqual([SEED.cacheStorage]);
+        expect(closedItself).toBe(true);
+    }));
+
+    test('deletes nothing with or without cookies in the preset, and cleans again once the tab is unpinned', guarded(env, 'shortcut-pinned', async () => {
+        await setup();
+        const before = await readAll();
+        expect(await setPin(true)).toBe(true);
+
+        for (const presetId of ['logout', 'stale']) {
+            const { result, badge } = await runInWorker({ presetId, url: `${env.origins.A}/blank` });
+            expect(result).toEqual({ ok: false, status: 'confirmation-required', origin: env.origins.A });
+            expect(badge).toBe('!');
+        }
+        const after = await readAll();
+        for (const key of ['A', 'B', 'A2', 'C']) expect(withoutCookieInfo(after[key])).toEqual(withoutCookieInfo(before[key]));
+
+        expect(await setPin(false)).toBe(false);
+        const { result } = await runInWorker({ presetId: 'stale', url: `${env.origins.A}/blank` });
+        expect(result.status).toBe('success');
+        expect((await readState(env.browser, env.origins.A)).cacheStorage).toEqual([]);
     }));
 });

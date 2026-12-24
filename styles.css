@@ -915,7 +915,8 @@ input {
   color: var(--text-tertiary);
 }
 
-.popup .cookie-summary {
+.popup .cookie-summary,
+.popup .pin-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -933,14 +934,31 @@ input {
   font-weight: 700;
 }
 
-.popup .cookie-summary .text-btn {
+.popup .cookie-summary .text-btn,
+.popup .pin-row .text-btn {
   flex-shrink: 0;
 }
 
 @media (prefers-color-scheme: dark) {
-  .popup .cookie-summary {
+  .popup .cookie-summary,
+  .popup .pin-row {
     color: #bfdbfe;
   }
+}
+
+/* Pin state of the active tab: neutral until the tab is pinned */
+.popup .pin-row svg {
+  flex-shrink: 0;
+}
+
+.popup .pin-row .text-btn {
+  margin-left: auto;
+}
+
+.popup .pin-row[data-pinned='false'] {
+  color: var(--text-secondary);
+  background-color: var(--surface);
+  border-color: var(--border);
 }
 
 /* Footer */

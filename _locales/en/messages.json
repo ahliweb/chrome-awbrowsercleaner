@@ -467,6 +467,10 @@
       }
     }
   },
+  "resultLocalStorageUnchanged": {
+    "message": "Local Storage still has data. It may be older than the time range, or Chrome may not have saved it to disk yet. Wait a minute and clean again, or choose All time.",
+    "description": "Warning on the result screen when a cleanup with a time range did not reduce Local Storage. The last words match rangeAll."
+  },
   "resultCopySummary": {
     "message": "Copy summary",
     "description": "Button that copies a short text summary of the result."
@@ -1614,5 +1618,33 @@
   "presetShortFull": {
     "message": "Everything",
     "description": "Popup UI text."
+  },
+  "pinStatePinned": {
+    "message": "This tab is pinned. Shortcuts ask first.",
+    "description": "Popup: the active tab is pinned, so shortcuts open a confirmation. Must fit on one line."
+  },
+  "pinStateUnpinned": {
+    "message": "This tab is not pinned.",
+    "description": "Popup: the active tab is not pinned."
+  },
+  "pinTabBtn": {
+    "message": "Pin tab",
+    "description": "Popup: button that pins the active tab."
+  },
+  "unpinTabBtn": {
+    "message": "Unpin tab",
+    "description": "Popup: button that unpins the active tab."
+  },
+  "pinTabTitle": {
+    "message": "Shortcuts and the context menu ask before they clean a pinned tab.",
+    "description": "Tooltip of the pin button."
+  },
+  "pinFailed": {
+    "message": "Chrome did not change the pin. Try again.",
+    "description": "Popup: error after a click on the pin button."
+  },
+  "confirmPinnedNote": {
+    "message": "This tab is pinned, so shortcuts and the context menu ask first.",
+    "description": "Note on the confirmation screen a shortcut or the context menu opened for a pinned tab."
   }
 }

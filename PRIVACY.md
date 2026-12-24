@@ -24,6 +24,7 @@ Cleanup actions are performed locally through Chrome extension APIs after a user
 To perform its function, the extension may process locally:
 
 - the URL/origin of the active tab,
+- whether the active tab is pinned (shortcuts ask before they clean a pinned tab),
 - a target manually entered by the user,
 - the data-type selections chosen by the user,
 - counts of what an origin stores (for the before/after evidence report).

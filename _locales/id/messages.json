@@ -467,6 +467,10 @@
       }
     }
   },
+  "resultLocalStorageUnchanged": {
+    "message": "Local Storage masih berisi data. Data itu mungkin lebih lama dari rentang waktu, atau belum disimpan Chrome ke disk. Tunggu satu menit lalu bersihkan lagi, atau pilih Semua waktu.",
+    "description": "Warning on the result screen when a cleanup with a time range did not reduce Local Storage. The last words match rangeAll."
+  },
   "resultCopySummary": {
     "message": "Salin ringkasan",
     "description": "Button that copies a short text summary of the result."
@@ -1614,5 +1618,33 @@
   "presetShortFull": {
     "message": "Reset penuh",
     "description": "Popup UI text."
+  },
+  "pinStatePinned": {
+    "message": "Tab ini di-pin. Pintasan minta konfirmasi.",
+    "description": "Popup: the active tab is pinned, so shortcuts open a confirmation. Must fit on one line."
+  },
+  "pinStateUnpinned": {
+    "message": "Tab ini tidak di-pin.",
+    "description": "Popup: the active tab is not pinned."
+  },
+  "pinTabBtn": {
+    "message": "Pin tab",
+    "description": "Popup: button that pins the active tab."
+  },
+  "unpinTabBtn": {
+    "message": "Lepas pin",
+    "description": "Popup: button that unpins the active tab."
+  },
+  "pinTabTitle": {
+    "message": "Pintasan dan menu klik kanan minta konfirmasi sebelum membersihkan tab yang di-pin.",
+    "description": "Tooltip of the pin button."
+  },
+  "pinFailed": {
+    "message": "Chrome tidak mengubah pin. Coba lagi.",
+    "description": "Popup: error after a click on the pin button."
+  },
+  "confirmPinnedNote": {
+    "message": "Tab ini di-pin, jadi pintasan dan menu klik kanan minta konfirmasi dulu.",
+    "description": "Note on the confirmation screen a shortcut or the context menu opened for a pinned tab."
   }
 }
