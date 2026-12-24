@@ -70,6 +70,7 @@ Alur: Popup utama → (Atur) Cookie presisi → Konfirmasi → Hasil. Halaman `c
 | Halaman tidak didukung (layar 5) | Diimplementasikan (v1.3.0) | #48 |
 | Rentang waktu (layar 1b, Options sesi uji) | Diimplementasikan (v1.3.0) | #37 |
 | Kumpulan origin (layar 1c, 3b) | Diimplementasikan (v1.3.0) | #38 |
+| Pin tab, dan konfirmasi pintasan di tab yang di-pin (layar 1, 3) | Diimplementasikan (belum dirilis) | #91 |
 
 Angka, domain, dan tanggal di desain adalah data contoh.
 

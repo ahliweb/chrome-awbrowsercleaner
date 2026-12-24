@@ -6,6 +6,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 ## [Unreleased]
 
+### Added
+
+- Pinned tabs: pin or unpin the current tab in the popup. On a pinned tab, shortcuts and the context menu no longer clean right away; the popup opens and asks first (#91).
+
 ### Changed
 
 - Bun pinned in `.bun-version` (used by CI and the release workflow) bumped from 1.4.4 to 1.4.5, the latest stable release (2026-11-19).
@@ -24,10 +28,21 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 ### Fixed
 
+- A confirmation opened by a shortcut or the context menu starts on Cancel, and canceling closes the popup (#91). It used to start on the confirm button, so a space or Enter typed for the page could confirm a domain-wide cookie cleanup.
+
+- The popup now shows a notice when a cleanup with a time range leaves Local Storage in place (#87). Chrome skips Local Storage that it has not saved to disk yet and reports no error, so the result used to look like a success. The notice suggests waiting a minute or choosing **All time**.
+
+- The popup result no longer cuts off the last rows of a long table; the screen scrolls instead (#87).
+
+- E2E `since` matrix: the localStorage case failed now and then (#54). Chrome saves localStorage to disk with a delay of up to about a minute, and a cleanup with a time range only sees saved data. The test now waits until the new data is saved. A second test covers data that is not saved yet, and the QA playbook documents the limit.
+
 - Resolved CodeQL alerts: GitHub secrets are passed to `gh` over stdin without a shell (`setup-cws-credentials.js`), the changelog heading check escapes the version fully (`check-version.js`), and the stale legacy `verification_test.html` was removed.
 
 - `setup:cws` menulis `.env` (berisi client secret dan refresh token) dengan izin `0600`; dokumentasi mencatat project Google Cloud khusus `aw-browser-cleaner-cws` dan alasan consent screen harus *In production*.
 - Workflow rilis: job upload Chrome Web Store kini gagal (`STRICT_UPLOAD=true`) bila kredensial CWS kosong, alih-alih hijau padahal upload dilewati.
+
+- The ✓ or ! on the toolbar icon after a cleanup from a shortcut or the context menu now stays for its full 2 seconds (#89). Chrome removes it when the tab navigates, and every built-in preset reloads the tab or opens the start page, so the result, including a failed cleanup, was easy to miss.
+
 - E2E matriks `since` tidak lagi menunggu tetap 500 ms; kini membaca ulang hingga 3 detik dan mencatat waktu *settle* serta jumlah pembacaan ulang per tipe data, sehingga penghapusan asinkron Chrome terukur, tidak menjadi flaky (#54).
 
 ## [v1.3.0] - 2026-10-27

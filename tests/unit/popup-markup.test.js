@@ -149,8 +149,10 @@ describe('Popup rendering safety', () => {
     test('the confirmation is rendered from describePlan() of the validated plan', () => {
         expect(js).toMatch(/const description = describePlan\(plan, describeExtras\(plan\)\)/);
         expect(js).toMatch(/createPlan\(\{/);
-        // a plan without confirmation level runs without the confirm screen, others never run directly
-        expect(js).toMatch(/if \(level === 'none'\)/);
+        // Only a plan without confirmation level runs without the confirm screen, and only when the user
+        // clicked in the popup. A plan the service worker left behind is always confirmed.
+        expect(js).toMatch(/if \(confirmationLevel\(plan\) === 'none' && !fromWorker\) \{\s+await runCleanup\(plan\);/);
+        expect(js).toMatch(/proceedWithPlan\(built\.plan, \{ fromWorker: true \}\)/);
     });
 });
 

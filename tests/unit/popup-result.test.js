@@ -117,6 +117,7 @@ const MESSAGES = {
     resultKeptCookiesMany: '$1 shared domain cookies kept on purpose ($2).',
     resultKeptCookiesNoDomainOne: '1 shared domain cookie kept on purpose.',
     resultKeptCookiesNoDomainMany: '$1 shared domain cookies kept on purpose.',
+    resultLocalStorageUnchanged: 'Local Storage still has data.',
     resultCopySummary: 'Copy summary',
     resultExportJson: 'Export JSON',
     resultExportMd: 'Markdown',
@@ -137,9 +138,9 @@ const cleared = (over = {}) => snap({
 });
 const DATA_TYPES = ['cookies', 'sessionStorage', 'localStorage', 'indexedDB', 'cacheStorage', 'serviceWorkers'];
 
-function makeReport({ origins = [O], result = {}, before, after, dataTypes = DATA_TYPES, timeZone = 'UTC' } = {}) {
+function makeReport({ origins = [O], result = {}, before, after, dataTypes = DATA_TYPES, timeZone = 'UTC', since = 0 } = {}) {
     const plan = {
-        version: 1, source: 'popup', origins, dataTypes, cookieMode: 'exact', since: 0, after: 'hard',
+        version: 1, source: 'popup', origins, dataTypes, cookieMode: 'exact', since, after: 'hard',
         startPath: '/', presetId: 'fresh', tab: null
     };
     const b = {};
@@ -296,6 +297,33 @@ describe('renderResult - structure', () => {
     test('footer shows local time with zone, Chrome major and extension version', () => {
         const { container } = mount(makeReport());
         expect(container.querySelector('.result-meta').textContent).toBe('2026-10-23 03:42:18 UTC \u00B7 Chrome 154 \u00B7 v1.3.0');
+    });
+});
+
+describe('renderResult - Local Storage left in place by a time range (#87)', () => {
+    const since = NOW - 3600000;
+    const untouched = cleared({ localStorage: 14 });
+    const failed = { ok: false, perOrigin: [{ origin: O, errors: [{ type: 'localStorage', code: 'BROWSING_DATA_FAILED', message: 'failed' }] }] };
+
+    test('a notice explains it; the banner stays a success', () => {
+        const { container } = mount(makeReport({ since, after: untouched }));
+        const notice = container.querySelector('#resultLocalStorageNotice');
+        expect(notice.textContent).toBe('Local Storage still has data.');
+        expect(notice.className).toContain('notice-warn');
+        expect(notice.getAttribute('role')).toBe('alert');
+        expect(container.querySelector('#resultBanner').getAttribute('data-tone')).toBe('success');
+    });
+
+    test.each([
+        ['the range is All time', { since: 0, after: untouched }],
+        ['Local Storage was reduced', { after: cleared({ localStorage: 3 }) }],
+        ['Local Storage was empty', { before: snap({ localStorage: 0 }), after: cleared() }],
+        ['Local Storage was not measured', { before: snap({ localStorage: null }), after: cleared({ localStorage: null }) }],
+        ['Local Storage was not selected', { dataTypes: ['indexedDB'], after: untouched }],
+        ['removing Local Storage failed', { after: untouched, result: failed }]
+    ])('no notice when %s', (name, options) => {
+        const { container } = mount(makeReport({ since, ...options }));
+        expect(container.querySelector('#resultLocalStorageNotice')).toBeNull();
     });
 });
 

@@ -36,7 +36,7 @@ import { getPreset, presetMatchesSelection, presetToPlanInput } from './presets.
 import { createSettings } from './settings.js';
 import { buildReport, historyEntry } from './report.js';
 import { snapshotProbe, mergeFrameResults } from './page-probes.js';
-import { getActiveTab, tabContext } from './chrome-helpers.js';
+import { getActiveTab, setTabPinned, tabContext } from './chrome-helpers.js';
 import { getMessage as t, localizeDocument } from './i18n.js';
 import { renderUnsupported, normalizationPreview } from './popup-unsupported.js';
 import { renderResult } from './popup-result.js';
@@ -859,11 +859,12 @@ async function onClear() {
 /**
  * Runs the plan directly, or opens the confirmation first.
  * @param {Object} plan - Plan that passed createPlan().
+ * @param {{fromWorker?: boolean}} [options] - Set for a plan the service worker left to the popup.
+ *   Nobody clicked anything here yet, so such a plan is always confirmed.
  * @returns {Promise<void>}
  */
-async function proceedWithPlan(plan) {
-    const level = confirmationLevel(plan);
-    if (level === 'none') {
+async function proceedWithPlan(plan, { fromWorker = false } = {}) {
+    if (confirmationLevel(plan) === 'none' && !fromWorker) {
         await runCleanup(plan);
         return;
     }
@@ -872,7 +873,7 @@ async function proceedWithPlan(plan) {
         await openCookies({ needAccess: true });
         return;
     }
-    openConfirm(plan);
+    openConfirm(plan, { fromWorker });
 }
 
 /**
@@ -919,13 +920,16 @@ function rangeLabel() {
 }
 
 /**
- * Shows the confirmation screen. Everything shown comes from describePlan().
+ * Shows the confirmation screen. Everything shown about the plan comes from describePlan().
  * @param {Object} plan - Plan that passed createPlan().
+ * @param {{fromWorker?: boolean}} [options] - See proceedWithPlan().
  * @returns {void}
  */
-function openConfirm(plan) {
+function openConfirm(plan, { fromWorker = false } = {}) {
     const description = describePlan(plan, describeExtras(plan));
-    state.pending = { plan, description };
+    state.pending = { plan, description, fromWorker };
+    $('confirmPinnedNote').hidden = !(fromWorker && state.tab.pinned);
+    $('confirmHint').hidden = fromWorker;
 
     const wide = description.scope === 'wide';
     const badge = $('confirmScope');
@@ -988,7 +992,8 @@ function openConfirm(plan) {
     button.disabled = false;
 
     showScreen('confirm');
-    button.focus();
+    // A popup from a shortcut takes the keyboard while the user may still be typing in the page.
+    (fromWorker ? $('cancelBtn') : button).focus();
 }
 
 /**
@@ -997,6 +1002,36 @@ function openConfirm(plan) {
  */
 function invalidateConfirm() {
     if (state.pending && !state.busy) closeConfirm();
+}
+
+/** Shows whether the active tab is pinned. Hidden when the popup was opened without a usable tab. */
+function renderPin() {
+    const row = $('pinRow');
+    row.hidden = !state.tabCtx;
+    if (row.hidden) return;
+    const { pinned } = state.tab;
+    row.dataset.pinned = String(pinned);
+    $('pinState').textContent = t(pinned ? 'pinStatePinned' : 'pinStateUnpinned');
+    $('pinToggleBtn').textContent = t(pinned ? 'unpinTabBtn' : 'pinTabBtn');
+}
+
+/**
+ * Pins or unpins the active tab. Chrome can refuse, for example while a tab is being dragged.
+ * @returns {Promise<void>}
+ */
+async function onPinToggle() {
+    clearStatus();
+    const wanted = !state.tab.pinned;
+    const pinned = await safe(() => setTabPinned(api, state.tab.id, wanted), !wanted);
+    state.tab = { ...state.tab, pinned };
+    renderPin();
+    if (pinned !== wanted) showStatus(t('pinFailed'), 'error');
+}
+
+/** Cancel button and Escape. A popup that opened only to ask closes, so the user can go on in the page. */
+function cancelConfirm() {
+    if (state.pending.fromWorker) window.close();
+    else closeConfirm({ announce: true });
 }
 
 /** Closes the confirmation and returns to the main screen. */
@@ -1411,6 +1446,7 @@ async function enterMain({ origin, tab, tabCtx }) {
     state.origin = origin;
     state.extraOrigins = [];
     $('originInput').value = origin;
+    renderPin();
     const initial = await resolveInitialPreset(origin);
     showScreen('main');
     applyPreset(initial);
@@ -1424,7 +1460,7 @@ async function enterMain({ origin, tab, tabCtx }) {
             applyPreset(preset.id);
             const built = buildPlan();
             // The user must still click the confirm button; nothing runs here.
-            if (built && confirmationLevel(built.plan) !== 'none') openConfirm(built.plan);
+            if (built) await proceedWithPlan(built.plan, { fromWorker: true });
         }
     }
 }
@@ -1454,6 +1490,7 @@ function bindEvents() {
         api.runtime.openOptionsPage();
     });
 
+    $('pinToggleBtn').addEventListener('click', onPinToggle);
     $('originInput').addEventListener('input', onOriginInput);
     $('originInput').addEventListener('keydown', event => {
         if (event.key === 'Enter' && !$('clearBtn').disabled) {
@@ -1555,12 +1592,12 @@ function bindEvents() {
     $('confirmBtn').addEventListener('click', () => {
         if (state.pending && !state.busy) runCleanup(state.pending.plan);
     });
-    $('cancelBtn').addEventListener('click', () => closeConfirm({ announce: true }));
+    $('cancelBtn').addEventListener('click', cancelConfirm);
     $('confirmBackBtn').addEventListener('click', () => closeConfirm());
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && document.body.dataset.screen === 'confirm' && !state.busy) {
             event.preventDefault();
-            closeConfirm({ announce: true });
+            cancelConfirm();
         }
     });
 }

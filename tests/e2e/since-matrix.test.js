@@ -7,7 +7,8 @@
  * For every data type that goes through chrome.browsingData (localStorage, indexedDB, fileSystems,
  * cache, cacheStorage, serviceWorkers, and cookies in domain-wide mode) the test
  *   1. seeds OLD data on origin A (plus a full seed of B and the canary C),
- *   2. waits more than SEPARATION_MS, records t0, seeds NEW data (different keys / names),
+ *   2. waits more than SEPARATION_MS, records t0, seeds NEW data (different keys / names); for
+ *      localStorage it then waits until Chrome has saved the new data (see commitLocalStorage),
  *   3. runs createPlan + executePlan from an extension page with since = t0 (a real
  *      chrome.browsingData.remove call with { origins: [A], since: t0 }),
  *   4. reads A back from a fresh tab and records "old kept?" and "new removed?".
@@ -35,10 +36,11 @@ const suite = env ? describe : describe.skip;
 
 /** Old and new data are separated by at least this long. */
 const SEPARATION_MS = 3000;
-// browsingData.remove can resolve before the backend has committed the deletion (seen once for
-// localStorage on Chrome beta, #54). Poll up to this long and record how long it took.
+// Re-read up to this long until the new data is gone, and record how long it took.
 const SETTLE_TIMEOUT_MS = 3000;
 const SETTLE_POLL_MS = 250;
+/** Longer than the 5 s that Chrome waits before it saves the first localStorage write of an origin. */
+const LOCAL_STORAGE_COMMIT_MS = 6000;
 
 const TYPES = ['localStorage', 'indexedDB', 'fileSystems', 'cache', 'cacheStorage', 'serviceWorkers', 'cookies'];
 
@@ -120,6 +122,18 @@ async function inFreshTab(origin, fn, ...args) {
     }
 }
 
+/**
+ * Makes Chrome save all pending localStorage writes. A cleanup with `since` misses writes that are
+ * not saved yet, and saving can take up to about a minute (#54, since-localstorage.test.js). Chrome
+ * saves the writes of all origins together, 5 s after a write on an origin that it has not saved
+ * before. That is why this writes on a new host name each time.
+ */
+async function commitLocalStorage() {
+    const { port } = new URL(env.origins.A);
+    await inFreshTab(`http://commit-${Date.now()}.localtest.me:${port}`, () => localStorage.setItem('aw_commit', '1'));
+    await sleep(LOCAL_STORAGE_COMMIT_MS);
+}
+
 /** createPlan + executePlan from an extension page: a real browsingData.remove with since. */
 async function runPlanWithSince(type, since) {
     const page = await env.browser.newPage();
@@ -188,6 +202,7 @@ suite('Time range (since) per data type', () => {
             const t0 = Date.now();
             await sleep(300);
             await inFreshTab(env.origins.A, seedKind, type, 'new');
+            if (type === 'localStorage') await commitLocalStorage();
 
             const run = await runPlanWithSince(type, t0);
             expect(run.ok).toBe(true);

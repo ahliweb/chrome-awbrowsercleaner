@@ -25,6 +25,7 @@ AW Browser Cleaner is a lightweight, privacy-focused Chrome extension for develo
 - Exact Cookie Mode: remove only the cookies that apply to this origin and keep cookies shared with other subdomains.
 - Before/after evidence report: copy a summary or export JSON / Markdown to attach to a bug report. Counts and metadata only; no cookie values or storage contents.
 - Keyboard shortcuts (Alt+Shift+K for the last preset, Alt+Shift+L for Log out) and a context menu.
+- Pinned tabs are protected: shortcuts and the context menu ask before they clean one. Pin or unpin the current tab in the popup.
 - Optional time range, for example "since the test session started".
 - Test Mode (off by default) for Playwright, Puppeteer or Selenium scripts on localhost.
 - English and Indonesian interface.
@@ -50,7 +51,7 @@ Source:
 
 ## Single purpose statement for Developer Dashboard
 
-AW Browser Cleaner's single purpose is to let a user selectively remove browser site data (cookies, storage, cache and service workers) for the exact website origin the user chooses, using Chrome's native browsing-data functionality. Presets, shortcuts, the context menu, the evidence report, history and Test Mode all serve this one purpose: they choose, trigger or document a cleanup of the chosen origin.
+AW Browser Cleaner's single purpose is to let a user selectively remove browser site data (cookies, storage, cache and service workers) for the exact website origin the user chooses, using Chrome's native browsing-data functionality. Presets, shortcuts, the context menu, the protection of pinned tabs, the evidence report, history and Test Mode all serve this one purpose: they choose, trigger, guard or document a cleanup of the chosen origin.
 
 ## Permission justifications for Developer Dashboard
 

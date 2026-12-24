@@ -2,7 +2,7 @@
  * Unit tests for background.js (service worker) with an in-memory fake `chrome`.
  */
 
-import { describe, test, expect, beforeAll, beforeEach, afterAll } from 'bun:test';
+import { describe, test, expect, beforeAll, beforeEach, afterAll, afterEach, jest } from 'bun:test';
 
 const ORIGIN = 'https://app.example.test';
 const TAB = { id: 1, url: `${ORIGIN}/some/path?x=1#hash` };
@@ -75,7 +75,8 @@ function createFakeChrome() {
         cookies: [],
         stores: [{ id: '0', tabIds: [1] }],
         activeTab: null,
-        openPopupError: null
+        openPopupError: null,
+        badgeError: null
     };
     const rec = (name, impl) => (...args) => {
         calls.push([name, ...args]);
@@ -103,9 +104,11 @@ function createFakeChrome() {
         },
         action: {
             setBadgeText: rec('action.setBadgeText', async ({ tabId, text }) => {
+                if (state.badgeError) throw state.badgeError;
                 state.badge.set(tabId, { ...(state.badge.get(tabId) || {}), text });
             }),
             setBadgeBackgroundColor: rec('action.setBadgeBackgroundColor', async ({ tabId, color }) => {
+                if (state.badgeError) throw state.badgeError;
                 state.badge.set(tabId, { ...(state.badge.get(tabId) || {}), color });
             }),
             openPopup: rec('action.openPopup', async () => {
@@ -152,6 +155,7 @@ function createFakeChrome() {
         state.stores = [{ id: '0', tabIds: [1, 5] }];
         state.activeTab = null;
         state.openPopupError = null;
+        state.badgeError = null;
         for (const area of [chrome.storage.sync, chrome.storage.local, chrome.storage.session]) area.data.clear();
     };
     reset();
@@ -378,6 +382,63 @@ describe('runPresetOnTab: confirmation is never bypassed', () => {
     });
 });
 
+describe('a pinned tab is not cleaned until the user confirms', () => {
+    const PINNED = { ...TAB, pinned: true };
+
+    /** Nothing was read or deleted, and the popup will find the preset the user asked for. */
+    function expectAsked(presetId) {
+        expect(destructiveCalls()).toEqual([]);
+        expect(callsOf('action.openPopup')).toHaveLength(1);
+        expect(fake.chrome.storage.session.data.get('aw.pendingConfirmation')).toMatchObject({ presetId, origin: ORIGIN });
+        expect(fake.chrome.storage.sync.data.get('aw.lastPreset')).toBeUndefined();
+    }
+
+    // "stale" has no cookies, so on other tabs it runs without any confirmation.
+    for (const presetId of ['logout', 'stale']) {
+        for (const source of ['shortcut', 'contextMenu']) {
+            test(`preset ${presetId}, source ${source}`, async () => {
+                const res = await bg.runPresetOnTab(presetId, PINNED, source);
+                expect(res).toEqual({ ok: false, status: 'confirmation-required', origin: ORIGIN });
+                expect(badge().text).toBe('!');
+                expectAsked(presetId);
+            });
+        }
+    }
+
+    test('the keyboard command asks', async () => {
+        await fake.chrome.commands.onCommand.fire('clean-logout', PINNED);
+        await until(() => callsOf('action.openPopup').length > 0);
+        expectAsked('logout');
+    });
+
+    test('the context menu asks', async () => {
+        await fake.chrome.contextMenus.onClicked.fire({ menuItemId: 'aw-preset:stale' }, PINNED);
+        await until(() => callsOf('action.openPopup').length > 0);
+        expectAsked('stale');
+    });
+
+    test('nothing is deleted when the popup cannot open', async () => {
+        fake.state.openPopupError = new Error('openPopup() is not available');
+        const res = await bg.runPresetOnTab('stale', PINNED, 'shortcut');
+        expect(res.status).toBe('confirmation-required');
+        expectAsked('stale');
+    });
+
+    test('a pinned page that cannot be cleaned is still unsupported and opens nothing', async () => {
+        const res = await bg.runPresetOnTab('logout', { ...PINNED, url: 'chrome://settings' }, 'shortcut');
+        expect(res.status).toBe('unsupported');
+        expect(callsOf('action.openPopup')).toEqual([]);
+        expect(fake.chrome.storage.session.data.get('aw.pendingConfirmation')).toBeUndefined();
+    });
+
+    test('a tab that is not pinned is cleaned right away', async () => {
+        const res = await bg.runPresetOnTab('stale', { ...TAB, pinned: false }, 'shortcut');
+        expect(res.status).toBe('success');
+        expect(callsOf('browsingData.remove')).toHaveLength(1);
+        expect(callsOf('action.openPopup')).toEqual([]);
+    });
+});
+
 describe('commands', () => {
     const fire = (command, tab = TAB) => fake.chrome.commands.onCommand.fire(command, tab);
 
@@ -430,6 +491,73 @@ describe('commands', () => {
         await fire('something-else');
         await sleep(20);
         expect(names().filter(n => !n.startsWith('action.'))).toEqual([]);
+    });
+});
+
+describe('badge while the tab navigates', () => {
+    let shortened;
+    beforeEach(() => {
+        jest.useFakeTimers();
+        shortened = bg.badgeSettings.durationMs;
+        bg.badgeSettings.durationMs = 2000;
+    });
+    afterEach(() => {
+        bg.badgeSettings.durationMs = shortened;
+        jest.useRealTimers();
+    });
+
+    /** Chrome removes a tab's badge when the tab navigates. */
+    const navigate = () => fake.state.badge.delete(1);
+
+    /** Moves the clock, then lets calls that are still running finish. */
+    async function advance(ms) {
+        jest.advanceTimersByTime(ms);
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+    }
+
+    test('the check mark comes back within 100 ms and is cleared after 2 seconds', async () => {
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        navigate();
+        await advance(100);
+        expect(badge()).toEqual({ text: '✓', color: '#1a7f37' });
+        await advance(1900);
+        expect(badge().text).toBe('');
+    });
+
+    test('so does the "!" of a cleanup that failed partly', async () => {
+        fake.state.granted.clear();
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        expect(callsOf('tabs.reload')).toHaveLength(1);
+        navigate();
+        await advance(100);
+        expect(badge()).toEqual({ text: '!', color: '#b26a00' });
+        await advance(1900);
+        expect(badge().text).toBe('');
+    });
+
+    test('a later navigation does not bring the badge back', async () => {
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        await advance(2000);
+        navigate();
+        await advance(2000);
+        expect(badge()).toBeUndefined();
+    });
+
+    test('a newer badge replaces the older one and gets its own 2 seconds', async () => {
+        await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        await advance(1050);
+        await bg.runPresetOnTab('does-not-exist', TAB, 'shortcut');
+        await advance(950); // the older badge ends here
+        expect(badge().text).toBe('!');
+        await advance(1050);
+        expect(badge().text).toBe('');
+    });
+
+    test('closing the tab meanwhile does not change the result', async () => {
+        fake.state.badgeError = new Error('No tab with id: 1.');
+        const res = await bg.runPresetOnTab('logout', TAB, 'shortcut');
+        expect(res.status).toBe('success');
+        await advance(2000);
     });
 });
 

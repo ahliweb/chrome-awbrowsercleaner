@@ -33,7 +33,9 @@ Cookies are the one place where the browser does not follow origins. A cookie is
 - The first time you clean cookies for an origin in Exact Cookie Mode, Chrome asks you to grant access to that one origin ("Grant access to read cookies"). You can revoke it in **Options → Per-origin permissions**. Without it the cookie step fails with `COOKIE_PERMISSION_MISSING`; nothing falls back to domain-wide.
 - Cookie values are never shown by the extension. If a scenario needs to compare a session identifier, use the browser's DevTools (Application → Cookies) and record only whether the value changed, never the value itself.
 - Built-in presets: **Log out** (cookies + Session Storage, then reload), **Fresh start** (cookies, Session Storage, Local Storage, IndexedDB, File Systems, Cache Storage, Service Workers, then open the start page; the HTTP cache is kept), **Fix stale files** (HTTP cache, Cache Storage, Service Workers, then reload without cache; logins stay) and **Everything** (every supported type, for this origin only, then reload without cache).
-- Shortcuts: `Alt+Shift+K` runs the last preset and `Alt+Shift+L` runs **Log out** on the current tab (change them at `chrome://extensions/shortcuts`). The context menu entry "Clean this origin with preset…" lists every preset. Plans that would remove domain-wide cookies are never run from a shortcut or the menu; the popup opens for confirmation instead.
+- Shortcuts: `Alt+Shift+K` runs the last preset and `Alt+Shift+L` runs **Log out** on the current tab (change them at `chrome://extensions/shortcuts`). The context menu entry "Clean this origin with preset…" lists every preset. Plans that would remove domain-wide cookies are never run from a shortcut or the menu; the popup opens for confirmation instead. After a cleanup the toolbar icon shows ✓ (cleaned) or ! (not cleaned, or only partly) for 2 seconds, also while the tab reloads.
+- Pinned tabs: on a pinned tab, shortcuts and the context menu open the popup and ask first, for every preset. Pin or unpin the tab in the popup, under the target. The pin protects only the tab you are on: cleaning the same site from another tab that is not pinned still clears the data both tabs share.
+- When a shortcut or the context menu opens the confirmation, **Cancel** is selected first. A space or Enter typed for the page closes the popup and deletes nothing. To clean, click the confirm button, or press Tab and then Enter.
 
 ## Evidence report
 
@@ -80,7 +82,7 @@ Create it in **Options → Presets → New preset** (the id becomes `client-stat
 }
 ```
 
-It appears under "More presets…" in the popup and in the context menu. Because it contains no cookies it runs without confirmation, also from `Alt+Shift+K`.
+It appears under "More presets…" in the popup and in the context menu. Because it contains no cookies it runs without confirmation, also from `Alt+Shift+K`, unless the tab is pinned.
 
 ## Scenario 1: Logout and session fixation
 
@@ -195,11 +197,11 @@ Issue #37.
   3. In the popup, set **Time range** to "Since test session started" (the option shows the start time) and run the cleanup.
   4. In Options, choose **End session**.
 - **Expected result.** Data created since the start is removed; older data of the same origin is kept where Chrome supports a time range. Not every storage type honors it precisely: the popup says so, and some types are removed completely. Exact cookies cannot be limited by time; the popup explains this and asks you to choose All time or the domain-wide mode.
-- **Verified Chrome behavior.** `tests/e2e/since-matrix.test.js` seeds old data, waits 3 s, seeds new data and cleans origin A with `since` set between the two (Chrome/141.0.7390.37, `chrome.browsingData.remove` with `origins` and `since`; output in `test-artifacts/since-matrix.md`). Re-run it on the Chrome version you test with; do not assume the table stays the same. The *Settle* column shows how long after the cleanup resolved the new data was actually gone, and how many re-reads that took. Any re-read above 0 means Chrome finished deleting asynchronously (seen once for localStorage on Chrome beta, #54), so wait briefly before you read the after-state by hand.
+- **Verified Chrome behavior.** `tests/e2e/since-matrix.test.js` seeds old data, waits 3 s, seeds new data and cleans origin A with `since` set between the two. For Local Storage it first waits until Chrome has saved the new data (Chrome 159.0.8154.112 and 161.0.8219.4 beta, `chrome.browsingData.remove` with `origins` and `since`; output in `test-artifacts/since-matrix.md`). Re-run it on the Chrome version you test with; do not assume the table stays the same. The *Settle* column shows how long after the cleanup resolved the new data was actually gone, and how many re-reads that took. Any re-read above 0 means Chrome finished deleting asynchronously, so wait briefly before you read the after-state by hand.
 
   | Data type | Old data (before the start time) | New data (after the start time) |
   | --- | --- | --- |
-  | Local Storage | removed (time range ignored) | removed |
+  | Local Storage | removed if the site also wrote new data, otherwise kept | removed once Chrome has saved it (see the limit below) |
   | IndexedDB | removed (time range ignored) | removed |
   | File systems (OPFS) | removed (time range ignored) | removed |
   | Cache Storage | removed (time range ignored) | removed |
@@ -207,7 +209,8 @@ Issue #37.
   | HTTP cache | kept | removed |
   | Cookies (domain-wide only) | kept | removed |
 
-  So with a time range, only the HTTP cache and domain-wide cookies keep older data in this Chrome version. For the other types the cleanup removes everything of the origin, which is why the popup warns that some types are removed completely. In every case new data is removed and other origins (including the canary) are untouched.
+  So with a time range, only the HTTP cache and domain-wide cookies keep older data in this Chrome version. For the other types the cleanup removes everything of the origin, which is why the popup warns that some types are removed completely. New data is removed too, except for the Local Storage limit below. Other origins (including the canary) are untouched in every case.
+- **Known limit: Local Storage written in the last minute.** Chrome saves Local Storage to disk 5 seconds to about a minute after a write, and a time range only sees saved data. If you clean before that, the site's Local Storage can stay in place. The result then shows a notice: wait a minute and clean again, or choose **All time**. The popup only counts data of the active tab's origin, so there is no notice for a typed target or extra origins. Closing or reloading the tab does not help. In a browser with no other activity (Chrome 159.0.8154.112 and 161.0.8219.4 beta), cleanups 0 to 30 seconds after the write missed it and a cleanup after 62 seconds removed it. `tests/e2e/since-localstorage.test.js` repeats the immediate case (#54).
 - **Evidence.** The report's "Since" field holds the start of the range in Markdown and `since` in JSON. Attach it and state which types were affected.
 - **Design screens.** [Time range in the popup](../design/exports/png/PopupRange.png), [Options](../design/exports/png/Options.png), [Result](../design/exports/png/PopupResult.png).
 
