@@ -927,8 +927,9 @@ function rangeLabel() {
  */
 function openConfirm(plan, { fromWorker = false } = {}) {
     const description = describePlan(plan, describeExtras(plan));
-    state.pending = { plan, description };
+    state.pending = { plan, description, fromWorker };
     $('confirmPinnedNote').hidden = !(fromWorker && state.tab.pinned);
+    $('confirmHint').hidden = fromWorker;
 
     const wide = description.scope === 'wide';
     const badge = $('confirmScope');
@@ -991,7 +992,8 @@ function openConfirm(plan, { fromWorker = false } = {}) {
     button.disabled = false;
 
     showScreen('confirm');
-    button.focus();
+    // A popup from a shortcut takes the keyboard while the user may still be typing in the page.
+    (fromWorker ? $('cancelBtn') : button).focus();
 }
 
 /**
@@ -1024,6 +1026,12 @@ async function onPinToggle() {
     state.tab = { ...state.tab, pinned };
     renderPin();
     if (pinned !== wanted) showStatus(t('pinFailed'), 'error');
+}
+
+/** Cancel button and Escape. A popup that opened only to ask closes, so the user can go on in the page. */
+function cancelConfirm() {
+    if (state.pending.fromWorker) window.close();
+    else closeConfirm({ announce: true });
 }
 
 /** Closes the confirmation and returns to the main screen. */
@@ -1584,12 +1592,12 @@ function bindEvents() {
     $('confirmBtn').addEventListener('click', () => {
         if (state.pending && !state.busy) runCleanup(state.pending.plan);
     });
-    $('cancelBtn').addEventListener('click', () => closeConfirm({ announce: true }));
+    $('cancelBtn').addEventListener('click', cancelConfirm);
     $('confirmBackBtn').addEventListener('click', () => closeConfirm());
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && document.body.dataset.screen === 'confirm' && !state.busy) {
             event.preventDefault();
-            closeConfirm({ announce: true });
+            cancelConfirm();
         }
     });
 }

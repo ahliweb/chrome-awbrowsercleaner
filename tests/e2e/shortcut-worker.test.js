@@ -296,22 +296,46 @@ suite('Shortcut path: a pinned tab asks first', () => {
         return (await chrome.tabs.update(tab.id, { pinned })).pinned;
     }, `${env.origins.A}/blank`, pinned);
 
-    test('the popup Chrome opens asks first, and Enter cleans', guarded(env, 'shortcut-pinned-popup', async () => {
+    /** Lets the worker open the real popup on the real pinned tab. Opening another tab would close it. */
+    const openRealPopup = async () => {
         const tab = await setup();
         await tab.bringToFront();
         await setPin(true);
         const opened = env.browser.waitForTarget((t) => t.url() === `chrome-extension://${env.extensionId}/popup.html`, { timeout: 15000 });
         await runInWorker({ presetId: 'stale', url: `${env.origins.A}/blank` });
-
-        // This is the real popup on the real pinned tab. Opening another tab would close it.
         const popup = await (await opened).asPage();
+        const closed = new Promise((resolve) => popup.once('close', () => resolve(true)));
         await waitForConfirm(popup);
+        return { popup, closed };
+    };
+    const cacheOfA = async () => (await readState(env.browser, env.origins.A)).cacheStorage;
+
+    test('the popup Chrome opens asks first, and cleans once the user moves to the confirm button', guarded(env, 'shortcut-pinned-popup', async () => {
+        const { popup } = await openRealPopup();
         expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(false);
         expect(await popup.$eval('#confirmOrigin', (el) => el.textContent.trim())).toBe(env.origins.A);
+        await popup.keyboard.press('Tab');
         await popup.keyboard.press('Enter');
         await waitForResult(popup);
         await popup.close();
-        expect((await readState(env.browser, env.origins.A)).cacheStorage).toEqual([]);
+        expect(await cacheOfA()).toEqual([]);
+    }));
+
+    test('typing that was meant for the page closes the popup and deletes nothing', guarded(env, 'shortcut-pinned-typing', async () => {
+        const { popup, closed } = await openRealPopup();
+        // The popup takes the keyboard focus while the user is still typing. It may be gone after any of these keys.
+        for (const key of ['e', 'Space', 'o', 'Space', 'Enter']) await popup.keyboard.press(key).catch(() => {});
+        const closedItself = await Promise.race([closed, sleep(5000).then(() => false)]);
+        expect(await cacheOfA()).toEqual([SEED.cacheStorage]);
+        expect(closedItself).toBe(true);
+    }));
+
+    test('Escape closes the popup and deletes nothing', guarded(env, 'shortcut-pinned-escape', async () => {
+        const { popup, closed } = await openRealPopup();
+        await popup.keyboard.press('Escape').catch(() => {});
+        const closedItself = await Promise.race([closed, sleep(5000).then(() => false)]);
+        expect(await cacheOfA()).toEqual([SEED.cacheStorage]);
+        expect(closedItself).toBe(true);
     }));
 
     test('deletes nothing with or without cookies in the preset, and cleans again once the tab is unpinned', guarded(env, 'shortcut-pinned', async () => {

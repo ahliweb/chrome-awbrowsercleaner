@@ -332,6 +332,7 @@ suite('Shortcut: pending confirmation of a domain-wide preset', () => {
         expect(await popup.$eval('#confirmBtn', (el) => el.classList.contains('btn-danger'))).toBe(true);
         expect(await text(popup, '#confirmOrigin')).toBe(env.origins.A);
         expect(await text(popup, '#confirmPreset')).toContain('Wide logout');
+        expect(await popup.evaluate(() => document.activeElement.id)).toBe('cancelBtn');
         expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(true);
         // nothing was deleted: the user still has to click the button
         const state = await readState(env.browser, env.origins.A);
@@ -424,15 +425,17 @@ suite('Pinned tab: the popup a shortcut opens', () => {
         expect(await realPin(tab)).toBe(true);
     }));
 
-    test('the note is gone when the user cancels and starts a cleanup in the popup', guarded(env, 'pin-cancel', async () => {
+    test('the note is gone when the user goes back and starts a cleanup in the popup', guarded(env, 'pin-cancel', async () => {
         const { popup } = await openPending('logout');
         await waitForConfirm(popup);
+        expect(await popup.$eval('#confirmHint', (el) => el.hidden)).toBe(true);
         await popup.bringToFront();
-        await popup.click('#cancelBtn');
+        await popup.click('#confirmBackBtn');
         await waitForMain(popup);
         await clickClear(popup);
         await waitForConfirm(popup);
         expect(await popup.$eval('#confirmPinnedNote', (el) => el.hidden)).toBe(true);
+        expect(await popup.$eval('#confirmHint', (el) => el.hidden)).toBe(false);
     }));
 
     test('opens on the cookie access screen when the site has no access yet, and deletes nothing', guarded(env, 'pin-no-access', async () => {

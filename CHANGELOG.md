@@ -28,6 +28,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 ### Fixed
 
+- A confirmation opened by a shortcut or the context menu starts on Cancel, and canceling closes the popup (#91). It used to start on the confirm button, so a space or Enter typed for the page could confirm a domain-wide cookie cleanup.
+
 - The popup now shows a notice when a cleanup with a time range leaves Local Storage in place (#87). Chrome skips Local Storage that it has not saved to disk yet and reports no error, so the result used to look like a success. The notice suggests waiting a minute or choosing **All time**.
 
 - The popup result no longer cuts off the last rows of a long table; the screen scrolls instead (#87).

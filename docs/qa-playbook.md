@@ -35,6 +35,7 @@ Cookies are the one place where the browser does not follow origins. A cookie is
 - Built-in presets: **Log out** (cookies + Session Storage, then reload), **Fresh start** (cookies, Session Storage, Local Storage, IndexedDB, File Systems, Cache Storage, Service Workers, then open the start page; the HTTP cache is kept), **Fix stale files** (HTTP cache, Cache Storage, Service Workers, then reload without cache; logins stay) and **Everything** (every supported type, for this origin only, then reload without cache).
 - Shortcuts: `Alt+Shift+K` runs the last preset and `Alt+Shift+L` runs **Log out** on the current tab (change them at `chrome://extensions/shortcuts`). The context menu entry "Clean this origin with preset…" lists every preset. Plans that would remove domain-wide cookies are never run from a shortcut or the menu; the popup opens for confirmation instead. After a cleanup the toolbar icon shows ✓ (cleaned) or ! (not cleaned, or only partly) for 2 seconds, also while the tab reloads.
 - Pinned tabs: on a pinned tab, shortcuts and the context menu open the popup and ask first, for every preset. Pin or unpin the tab in the popup, under the target. The pin protects only the tab you are on: cleaning the same site from another tab that is not pinned still clears the data both tabs share.
+- When a shortcut or the context menu opens the confirmation, **Cancel** is selected first. A space or Enter typed for the page closes the popup and deletes nothing. To clean, click the confirm button, or press Tab and then Enter.
 
 ## Evidence report
 
