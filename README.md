@@ -64,7 +64,7 @@ AW Browser Cleaner only ever cleans **exact origins** (`scheme://host:port`). It
 5. Click **Clear this origin**. Cookie cleanups show a confirmation built from the exact plan: blue for exact cookies, red when cookies of the whole registrable domain would be removed.
 6. The result screen shows before/after counts and lets you copy a summary or export JSON/Markdown evidence.
 
-Keyboard: `Alt+Shift+K` runs the last preset on the active tab, `Alt+Shift+L` runs Log out (change them at `chrome://extensions/shortcuts`). On a pinned tab both open the popup and ask first. Settings live in the Options page (slider icon in the popup header).
+Keyboard: `Alt+Shift+K` runs the last preset on the active tab, `Alt+Shift+L` runs Log out (change them at `chrome://extensions/shortcuts`). On a pinned tab both open the popup and ask first. If Chrome cannot open the popup, the icon shows `!` and nothing is cleaned; click the icon within a minute to confirm. Settings live in the Options page (slider icon in the popup header).
 
 ## Development
 
