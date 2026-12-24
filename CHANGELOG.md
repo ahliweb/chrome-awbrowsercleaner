@@ -34,7 +34,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/) dan pr
 
 - The popup result no longer cuts off the last rows of a long table; the screen scrolls instead (#87).
 
-- E2E `since` matrix: the localStorage case failed now and then (#54). Chrome saves localStorage to disk with a delay of up to about a minute, and a cleanup with a time range only sees saved data. The test now waits until the new data is saved. A second test covers data that is not saved yet, and the QA playbook documents the limit.
+- E2E `since` matrix: the localStorage case failed now and then (#54). Chrome saves localStorage to disk with a delay of up to about a minute, and a cleanup with a time range only sees saved data. The test now waits long enough for Chrome to save the new data. A second test covers data that is not saved yet, and the QA playbook documents the limit.
 
 - Resolved CodeQL alerts: GitHub secrets are passed to `gh` over stdin without a shell (`setup-cws-credentials.js`), the changelog heading check escapes the version fully (`check-version.js`), and the stale legacy `verification_test.html` was removed.
 

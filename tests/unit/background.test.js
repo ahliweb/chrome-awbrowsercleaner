@@ -405,11 +405,14 @@ describe('a pinned tab is not cleaned until the user confirms', () => {
         }
     }
 
-    test('the keyboard command asks', async () => {
-        await fake.chrome.commands.onCommand.fire('clean-logout', PINNED);
-        await until(() => callsOf('action.openPopup').length > 0);
-        expectAsked('logout');
-    });
+    // With no preset used yet, clean-last-preset stands for Logout.
+    for (const command of ['clean-logout', 'clean-last-preset']) {
+        test(`the keyboard command ${command} asks`, async () => {
+            await fake.chrome.commands.onCommand.fire(command, PINNED);
+            await until(() => callsOf('action.openPopup').length > 0);
+            expectAsked('logout');
+        });
+    }
 
     test('the context menu asks', async () => {
         await fake.chrome.contextMenus.onClicked.fire({ menuItemId: 'aw-preset:stale' }, PINNED);
