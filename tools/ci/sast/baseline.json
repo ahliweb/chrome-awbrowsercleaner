@@ -33,7 +33,7 @@
       "rule": "javascript.lang.security.detect-insecure-websocket",
       "path": "tests/unit/scope-guard.fuzz.test.js",
       "fingerprint": "fb22061ad8bb743595d932cb606fe6267631ee40ece04f99054c608d47d9225a",
-      "alasan": "False positive. 'ws://' is a fuzz input for the origin check, which accepts only http and https. No connection is opened.",
+      "alasan": "False positive. The WebSocket scheme is a fuzz input for the origin check, which accepts only http and https. No connection is opened.",
       "baris": 32
     }
   ]
