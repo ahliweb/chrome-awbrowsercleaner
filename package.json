@@ -20,7 +20,7 @@
     "eslint": "^10.17.0",
     "fast-check": "4.10.2",
     "globals": "^17.15.0",
-    "puppeteer": "25.16.0"
+    "puppeteer": "26.3.0"
   },
   "author": "AhliWeb.com",
   "license": "MIT"
